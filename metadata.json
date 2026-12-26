@@ -1,0 +1,6 @@
+{
+  "name": "Carely Clinic",
+  "description": "Compassionate, modern family healthcare clinic offering general checkups, cardiology, dermatology, pediatrics, diagnostics, and online consultations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

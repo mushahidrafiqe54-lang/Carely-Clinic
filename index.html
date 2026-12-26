@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dr. Saleem Tabani — Healthcare Made Human</title>
+    <meta name="description" content="Compassionate, modern family healthcare clinic offering general checkups, cardiology, dermatology, pediatrics, blood tests, and online consultations." />
+    <meta property="og:title" content="Dr. Saleem Tabani — Healthcare Made Human" />
+    <meta property="og:description" content="Compassionate, modern family healthcare clinic offering general checkups, cardiology, dermatology, pediatrics, blood tests, and online consultations." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#1D3729" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="TabaniCare" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <script>
+      window.__pwaInstallPrompt = null;
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        window.__pwaInstallPrompt = e;
+        try { localStorage.removeItem('tabanicare_pwa_installed'); } catch (_) {}
+        window.dispatchEvent(new Event('pwa-prompt-ready'));
+      });
+      window.addEventListener('appinstalled', function () {
+        window.__pwaInstallPrompt = null;
+        try { localStorage.setItem('tabanicare_pwa_installed', '1'); } catch (_) {}
+        window.dispatchEvent(new Event('pwa-installed'));
+      });
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  </head>
+  <body class="bg-[#F6F7F4] text-[#0F1813] antialiased selection:bg-[#E1EAE3] selection:text-[#1D3729]">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
