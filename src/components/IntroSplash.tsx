@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { createEarthTextures, latLonToVector3 } from '../utils/earthTextures';
 
 interface IntroSplashProps {
   onFinish: () => void;
@@ -9,36 +7,7 @@ interface IntroSplashProps {
 
 const LOGO_SRC = '/assets/aistudio/Dr_Saleem_Tabani_Medical_Emblem_6d8848eb.png';
 
-interface CareNode {
-  name: string;
-  lat: number;
-  lon: number;
-  phase: number;
-  scale: number;
-}
-
-const GLOBAL_CARE_NODES: CareNode[] = [
-  { name: 'Karachi', lat: 24.86, lon: 67.0, phase: 0.0, scale: 1.35 },
-  { name: 'Dubai', lat: 25.2, lon: 55.27, phase: 0.9, scale: 1.15 },
-  { name: 'Riyadh', lat: 24.71, lon: 46.68, phase: 1.7, scale: 1.1 },
-  { name: 'Cairo', lat: 30.04, lon: 31.24, phase: 2.3, scale: 1.15 },
-  { name: 'Istanbul', lat: 41.01, lon: 28.98, phase: 3.1, scale: 1.05 },
-  { name: 'London', lat: 51.51, lon: -0.13, phase: 3.8, scale: 1.15 },
-  { name: 'Lagos', lat: 6.52, lon: 3.38, phase: 4.5, scale: 1.0 },
-  { name: 'Nairobi', lat: -1.29, lon: 36.82, phase: 5.1, scale: 1.1 },
-  { name: 'Johannesburg', lat: -26.2, lon: 28.04, phase: 1.3, scale: 1.05 },
-  { name: 'New Delhi', lat: 28.61, lon: 77.21, phase: 2.6, scale: 1.1 },
-  { name: 'New York', lat: 40.71, lon: -74.01, phase: 4.0, scale: 1.15 },
-  { name: 'Tokyo', lat: 35.68, lon: 139.65, phase: 5.6, scale: 1.1 },
-];
-
-const _dummy = new THREE.Object3D();
-const _nodePos = new THREE.Vector3();
-const _upVec = new THREE.Vector3(0, 1, 0);
-const _normalDir = new THREE.Vector3();
-
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
-const easeOutCubic = (x: number) => 1 - Math.pow(1 - x, 3);
 const easeOutQuart = (x: number) => 1 - Math.pow(1 - x, 4);
 
 function detectSoftwareWebGL(): boolean {
@@ -56,8 +25,26 @@ function detectSoftwareWebGL(): boolean {
   }
 }
 
+function createGlowSpriteTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  const grad = ctx.createRadialGradient(64, 64, 2, 64, 64, 64);
+  grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+  grad.addColorStop(0.28, 'rgba(175, 232, 255, 0.88)');
+  grad.addColorStop(0.6, 'rgba(78, 184, 255, 0.25)');
+  grad.addColorStop(1, 'rgba(78, 184, 255, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export function IntroSplash({ onFinish }: IntroSplashProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
+  const [heroScale, setHeroScale] = useState(0.58);
   const [titleVisible, setTitleVisible] = useState(false);
   const [subtitleVisible, setSubtitleVisible] = useState(false);
   const [exiting, setExiting] = useState(false);
@@ -90,7 +77,6 @@ export function IntroSplash({ onFinish }: IntroSplashProps) {
     if (!container) return;
 
     const isSoftwareGl = detectSoftwareWebGL();
-
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
 
@@ -119,212 +105,131 @@ export function IntroSplash({ onFinish }: IntroSplashProps) {
 
     const scene = new THREE.Scene();
 
-    // Responsive framing so the 3D Earth sits cleanly over the "O" leaving W and RLD clear
     const computeCameraZ = (w: number, h: number) => {
       const aspect = w / Math.max(1, h);
       if (aspect < 1.0) {
-        return Math.max(7.6, 7.6 / Math.max(0.38, aspect));
+        return Math.max(7.2, 7.2 / Math.max(0.38, aspect));
       }
-      return aspect < 1.35 ? 7.0 : 6.6;
+      return aspect < 1.35 ? 6.6 : 6.2;
     };
 
     const camera = new THREE.PerspectiveCamera(40, width / Math.max(1, height), 0.1, 60);
-    const baseCamZ = { value: computeCameraZ(width, height) };
-    camera.position.set(0, 0.04, baseCamZ.value);
+    camera.position.set(0, 0, computeCameraZ(width, height));
 
-    // Mandatory studio environment lighting
-    const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    const envTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
-    scene.environment = envTarget.texture;
-    pmremGenerator.dispose();
+    const glowSpriteMap = createGlowSpriteTexture();
 
-    // 3-point warm/cool lighting rig for crisp sunlit ocean glint + rim separation
-    const hemiLight = new THREE.HemisphereLight(0x9ed8ff, 0x0c2e59, 0.85);
-    scene.add(hemiLight);
+    // Soft Volumetric 3D Atmospheric Halo & Orbital Rings framing the Centered Logo
+    const haloGroup = new THREE.Group();
+    scene.add(haloGroup);
 
-    const sunKey = new THREE.DirectionalLight(0xfff8ea, 2.35);
-    sunKey.position.set(3.8, 2.4, 4.2);
-    scene.add(sunKey);
-
-    const rimLight = new THREE.DirectionalLight(0x52c8ff, 1.35);
-    rimLight.position.set(-4.5, 1.5, -2.8);
-    scene.add(rimLight);
-
-    // Procedural high-detail world textures
-    const maxAniso = renderer.capabilities.getMaxAnisotropy();
-    const textures = createEarthTextures(maxAniso, isSoftwareGl);
-
-    // Earth composite group (tilted slightly on axial Z just like a natural globe)
-    const earthTilt = new THREE.Group();
-    earthTilt.rotation.z = THREE.MathUtils.degToRad(14);
-    earthTilt.rotation.x = THREE.MathUtils.degToRad(11);
-    scene.add(earthTilt);
-
-    const earthSpinGroup = new THREE.Group();
-    // Start facing Africa / Europe / Middle East / Pakistan cleanly like the reference animation
-    const START_ROT_Y = -0.6 * Math.PI;
-    earthSpinGroup.rotation.y = START_ROT_Y;
-    earthTilt.add(earthSpinGroup);
-
-    // Part 1: Planetary Surface Sphere
-    const surfaceGeo = new THREE.SphereGeometry(1, isSoftwareGl ? 56 : 72, isSoftwareGl ? 42 : 54);
-    const surfaceMat = new THREE.MeshStandardMaterial({
-      map: textures.albedoMap,
-      roughnessMap: textures.roughnessMap,
-      bumpMap: textures.bumpMap,
-      bumpScale: 0.022,
-      roughness: 0.9,
-      metalness: 0.04,
-      envMapIntensity: 0.75,
-    });
-    const surfaceMesh = new THREE.Mesh(surfaceGeo, surfaceMat);
-    earthSpinGroup.add(surfaceMesh);
-
-    // Part 2: Drifting Cloud Shell Sphere
-    const cloudGeo = new THREE.SphereGeometry(1.018, isSoftwareGl ? 48 : 64, isSoftwareGl ? 36 : 48);
-    const cloudMat = new THREE.MeshStandardMaterial({
-      map: textures.cloudMap,
-      transparent: true,
-      opacity: 0.92,
-      depthWrite: false,
-      roughness: 0.95,
-      metalness: 0.0,
-    });
-    const cloudMesh = new THREE.Mesh(cloudGeo, cloudMat);
-    earthSpinGroup.add(cloudMesh);
-
-    // Part 3: Front Limb Fresnel Atmosphere Scatter
-    const innerAtmoGeo = new THREE.SphereGeometry(1.008, 56, 42);
-    const innerAtmoMat = new THREE.ShaderMaterial({
+    const auraGeo = new THREE.PlaneGeometry(3.4, 3.4);
+    const auraMat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       uniforms: {
-        uColor: { value: new THREE.Color(0x5cc9ff) },
+        uTime: { value: 0 },
+        uColorInner: { value: new THREE.Color(0x9be7ff) },
+        uColorOuter: { value: new THREE.Color(0x2a9df4) },
       },
       vertexShader: `
-        varying vec3 vNormalView;
-        varying vec3 vViewPos;
+        varying vec2 vUv;
         void main() {
-          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
-          vViewPos = -mvPos.xyz;
-          vNormalView = normalize(normalMatrix * normal);
-          gl_Position = projectionMatrix * mvPos;
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }
       `,
       fragmentShader: `
-        uniform vec3 uColor;
-        varying vec3 vNormalView;
-        varying vec3 vViewPos;
+        uniform float uTime;
+        uniform vec3 uColorInner;
+        uniform vec3 uColorOuter;
+        varying vec2 vUv;
         void main() {
-          vec3 V = normalize(vViewPos);
-          float fresnel = pow(1.0 - max(0.0, dot(V, vNormalView)), 3.2);
-          gl_FragColor = vec4(uColor, fresnel * 0.72);
+          vec2 d = vUv - vec2(0.5);
+          float r = length(d) * 2.0;
+          float angle = atan(d.y, d.x);
+          float rays = 0.88 + 0.12 * sin(angle * 6.0 + uTime * 1.4);
+          float innerGlow = exp(-pow(max(0.0, r - 0.34) * 3.4, 2.0)) * 0.65;
+          float outerGlow = smoothstep(0.98, 0.28, r) * 0.36;
+          float alpha = clamp((innerGlow + outerGlow) * rays * smoothstep(1.0, 0.48, r), 0.0, 1.0);
+          vec3 col = mix(uColorOuter, uColorInner, smoothstep(0.85, 0.25, r));
+          gl_FragColor = vec4(col * alpha, alpha);
         }
       `,
     });
-    const innerAtmoMesh = new THREE.Mesh(innerAtmoGeo, innerAtmoMat);
-    earthTilt.add(innerAtmoMesh);
+    const auraMesh = new THREE.Mesh(auraGeo, auraMat);
+    auraMesh.position.z = -0.25;
+    haloGroup.add(auraMesh);
 
-    // Part 4: Soft Outer Atmospheric Corona Glow Halo (dissolves smoothly to zero well inside boundary)
-    const outerAtmoGeo = new THREE.SphereGeometry(1.26, 56, 42);
-    const outerAtmoMat = new THREE.ShaderMaterial({
-      side: THREE.BackSide,
+    // Subtle 3D Tilted Orbital Ring with Revolving Star Pinpoints around the Clinic Logo
+    const orbitPivot = new THREE.Group();
+    orbitPivot.rotation.z = THREE.MathUtils.degToRad(-16);
+    orbitPivot.rotation.x = THREE.MathUtils.degToRad(68);
+    haloGroup.add(orbitPivot);
+
+    const orbitRingGeo = new THREE.RingGeometry(1.56, 1.59, 96);
+    const orbitRingMat = new THREE.MeshBasicMaterial({
+      color: 0xa6ebff,
+      side: THREE.DoubleSide,
       transparent: true,
+      opacity: 0.48,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
-      uniforms: {
-        uGlowColor: { value: new THREE.Color(0x9be5ff) },
-      },
-      vertexShader: `
-        varying vec3 vNormalView;
-        varying vec3 vViewPos;
-        void main() {
-          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
-          vViewPos = -mvPos.xyz;
-          vNormalView = normalize(normalMatrix * normal);
-          gl_Position = projectionMatrix * mvPos;
-        }
-      `,
-      fragmentShader: `
-        uniform vec3 uGlowColor;
-        varying vec3 vNormalView;
-        varying vec3 vViewPos;
-        void main() {
-          vec3 V = normalize(vViewPos);
-          float limb = clamp(-dot(vNormalView, V), 0.0, 1.0);
-          float radialFade = smoothstep(0.08, 0.72, limb);
-          float glow = pow(radialFade, 2.8) * 0.42;
-          gl_FragColor = vec4(uGlowColor * glow, glow);
-        }
-      `,
     });
-    const outerAtmoMesh = new THREE.Mesh(outerAtmoGeo, outerAtmoMat);
-    earthTilt.add(outerAtmoMesh);
+    const orbitRing = new THREE.Mesh(orbitRingGeo, orbitRingMat);
+    orbitPivot.add(orbitRing);
 
-    // Part 5 & 6: Instanced Delicate Glowing Care Network Pinpoints on Continent Coordinates
-    const pinCount = GLOBAL_CARE_NODES.length;
-    const pinCoreGeo = new THREE.SphereGeometry(0.011, 10, 10);
-    const pinCoreMat = new THREE.MeshBasicMaterial({
+    // Secondary delicate outer orbital arc
+    const outerOrbitGeo = new THREE.RingGeometry(1.74, 1.76, 96);
+    const outerOrbitMat = new THREE.MeshBasicMaterial({
+      color: 0x6dd5ff,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const outerOrbit = new THREE.Mesh(outerOrbitGeo, outerOrbitMat);
+    outerOrbit.rotation.y = THREE.MathUtils.degToRad(26);
+    orbitPivot.add(outerOrbit);
+
+    // Instanced Glowing Star Nodes orbiting on the rings
+    const orbitNodeCount = 10;
+    const nodeGeo = new THREE.SphereGeometry(0.028, 10, 10);
+    const nodeMat = new THREE.MeshBasicMaterial({
       color: 0xe6fbff,
       toneMapped: false,
     });
-    const pinCoreMesh = new THREE.InstancedMesh(pinCoreGeo, pinCoreMat, pinCount);
-    pinCoreMesh.frustumCulled = false;
-
-    const pinHaloGeo = new THREE.RingGeometry(0.014, 0.022, 20);
-    pinHaloGeo.rotateX(-Math.PI / 2);
-    const pinHaloMat = new THREE.MeshBasicMaterial({
-      color: 0x8aeaff,
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: 0.32,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-    const pinHaloMesh = new THREE.InstancedMesh(pinHaloGeo, pinHaloMat, pinCount);
-    pinHaloMesh.frustumCulled = false;
-
-    GLOBAL_CARE_NODES.forEach((node, idx) => {
-      latLonToVector3(node.lat, node.lon, 1.007, _nodePos);
-      _dummy.position.copy(_nodePos);
-      _dummy.scale.setScalar(node.scale);
-      _dummy.rotation.set(0, 0, 0);
-      _dummy.updateMatrix();
-      pinCoreMesh.setMatrixAt(idx, _dummy.matrix);
-
-      latLonToVector3(node.lat, node.lon, 1.012, _nodePos);
-      _normalDir.copy(_nodePos).normalize();
-      _dummy.position.copy(_nodePos);
-      _dummy.quaternion.setFromUnitVectors(_upVec, _normalDir);
-      _dummy.scale.setScalar(node.scale);
-      _dummy.updateMatrix();
-      pinHaloMesh.setMatrixAt(idx, _dummy.matrix);
-    });
-    pinCoreMesh.instanceMatrix.needsUpdate = true;
-    pinHaloMesh.instanceMatrix.needsUpdate = true;
-    pinCoreMesh.computeBoundingSphere();
-    pinHaloMesh.computeBoundingSphere();
-    earthSpinGroup.add(pinCoreMesh);
-    earthSpinGroup.add(pinHaloMesh);
+    const orbitNodes = new THREE.InstancedMesh(nodeGeo, nodeMat, orbitNodeCount);
+    orbitNodes.frustumCulled = false;
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < orbitNodeCount; i++) {
+      const ang = (i / orbitNodeCount) * Math.PI * 2;
+      const rad = i % 2 === 0 ? 1.575 : 1.75;
+      dummy.position.set(Math.cos(ang) * rad, Math.sin(ang) * rad, 0);
+      dummy.scale.setScalar(i % 2 === 0 ? 1.0 : 0.72);
+      dummy.updateMatrix();
+      orbitNodes.setMatrixAt(i, dummy.matrix);
+    }
+    orbitNodes.instanceMatrix.needsUpdate = true;
+    orbitNodes.computeBoundingSphere();
+    orbitPivot.add(orbitNodes);
 
     // Ambient Floating Bokeh / Orbital Dust Field
     const particleCount = 72;
     const pPositions = new Float32Array(particleCount * 3);
-    const pSeeds = new Float32Array(particleCount);
     for (let i = 0; i < particleCount; i++) {
-      pPositions[i * 3] = (Math.random() - 0.5) * 6.5;
-      pPositions[i * 3 + 1] = (Math.random() - 0.5) * 3.8;
+      pPositions[i * 3] = (Math.random() - 0.5) * 7.2;
+      pPositions[i * 3 + 1] = (Math.random() - 0.5) * 4.2;
       pPositions[i * 3 + 2] = (Math.random() - 0.5) * 3.2 - 0.8;
-      pSeeds[i] = Math.random() * Math.PI * 2;
     }
     const particleGeo = new THREE.BufferGeometry();
     particleGeo.setAttribute('position', new THREE.BufferAttribute(pPositions, 3));
     const particleMat = new THREE.PointsMaterial({
-      size: 0.085,
-      map: textures.glowSpriteMap,
+      size: 0.095,
+      map: glowSpriteMap,
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.58,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       color: 0xbfe9ff,
@@ -340,7 +245,7 @@ export function IntroSplash({ onFinish }: IntroSplashProps) {
       if (!mountRef.current) return;
       const w = mountRef.current.clientWidth || window.innerWidth;
       const h = mountRef.current.clientHeight || window.innerHeight;
-      baseCamZ.value = computeCameraZ(w, h);
+      camera.position.z = computeCameraZ(w, h);
       camera.aspect = w / Math.max(1, h);
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
@@ -351,6 +256,7 @@ export function IntroSplash({ onFinish }: IntroSplashProps) {
     let frameId = 0;
     let titleGate = false;
     let subtitleGate = false;
+    let settledZoom = false;
     let startTime: number | null = null;
     const TOTAL_MS = 4200;
 
@@ -385,12 +291,11 @@ export function IntroSplash({ onFinish }: IntroSplashProps) {
       const elapsedMs = now - startTime;
       const elapsedSec = elapsedMs / 1000;
 
-      // Stagger UI typography reveal behind & beneath the globe
-      if (elapsedSec > 0.25 && !titleGate) {
+      if (elapsedSec > 0.2 && !titleGate) {
         titleGate = true;
         setTitleVisible(true);
       }
-      if (elapsedSec > 0.72 && !subtitleGate) {
+      if (elapsedSec > 0.65 && !subtitleGate) {
         subtitleGate = true;
         setSubtitleVisible(true);
       }
@@ -399,37 +304,23 @@ export function IntroSplash({ onFinish }: IntroSplashProps) {
         return;
       }
 
-      // Smooth zoom-in reveal of the 3D Earth globe (0.0s -> 0.85s) matching the video entrance
       const zoomProgress = easeOutQuart(clamp01(elapsedSec / 0.85));
-      const settleBreath = 1 + Math.sin(elapsedSec * 1.4) * 0.008;
-      const globeScale = (0.58 + 0.42 * zoomProgress) * settleBreath;
-      earthTilt.scale.setScalar(globeScale);
+      const nextScale = 0.58 + 0.42 * zoomProgress;
+      haloGroup.scale.setScalar(nextScale);
+      if (!settledZoom) {
+        setHeroScale(nextScale);
+        if (zoomProgress >= 0.999) {
+          settledZoom = true;
+        }
+      }
 
-      // Gentle camera dolly forward during entrance
-      const dollyProgress = easeOutCubic(clamp01(elapsedSec / 0.95));
-      camera.position.z = baseCamZ.value + (1 - dollyProgress) * 0.55;
+      auraMat.uniforms.uTime.value = elapsedSec;
+      orbitPivot.rotation.y = elapsedSec * 0.65;
+      orbitRing.rotation.z = elapsedSec * 0.22;
+      outerOrbit.rotation.z = -elapsedSec * 0.18;
 
-      // Natural West-to-East Earth rotation + faster cloud atmospheric drift
-      earthSpinGroup.rotation.y = START_ROT_Y + elapsedSec * 0.25;
-      cloudMesh.rotation.y = elapsedSec * 0.075;
-
-      // Subtle floating drift on ambient particles
       particleField.rotation.y = elapsedSec * 0.025;
       particleField.position.y = Math.sin(elapsedSec * 0.6) * 0.06;
-
-      // Animate beacon ring pulses on continent pins
-      for (let i = 0; i < pinCount; i++) {
-        const node = GLOBAL_CARE_NODES[i];
-        const ringWave = 0.72 + 0.62 * (0.5 + 0.5 * Math.sin(elapsedSec * 3.4 + node.phase));
-        latLonToVector3(node.lat, node.lon, 1.012, _nodePos);
-        _normalDir.copy(_nodePos).normalize();
-        _dummy.position.copy(_nodePos);
-        _dummy.quaternion.setFromUnitVectors(_upVec, _normalDir);
-        _dummy.scale.setScalar(node.scale * ringWave);
-        _dummy.updateMatrix();
-        pinHaloMesh.setMatrixAt(i, _dummy.matrix);
-      }
-      pinHaloMesh.instanceMatrix.needsUpdate = true;
 
       renderer.render(scene, camera);
 
@@ -450,22 +341,17 @@ export function IntroSplash({ onFinish }: IntroSplashProps) {
       cancelAnimationFrame(frameId);
       window.clearTimeout(frameId);
       window.removeEventListener('resize', handleResize);
-      surfaceGeo.dispose();
-      surfaceMat.dispose();
-      cloudGeo.dispose();
-      cloudMat.dispose();
-      innerAtmoGeo.dispose();
-      innerAtmoMat.dispose();
-      outerAtmoGeo.dispose();
-      outerAtmoMat.dispose();
-      pinCoreGeo.dispose();
-      pinCoreMat.dispose();
-      pinHaloGeo.dispose();
-      pinHaloMat.dispose();
+      auraGeo.dispose();
+      auraMat.dispose();
+      orbitRingGeo.dispose();
+      orbitRingMat.dispose();
+      outerOrbitGeo.dispose();
+      outerOrbitMat.dispose();
+      nodeGeo.dispose();
+      nodeMat.dispose();
       particleGeo.dispose();
       particleMat.dispose();
-      textures.dispose();
-      envTarget.dispose();
+      glowSpriteMap.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
@@ -484,7 +370,7 @@ export function IntroSplash({ onFinish }: IntroSplashProps) {
           'radial-gradient(circle at 50% 48%, #2E90EB 0%, #1567BE 44%, #09356D 82%, #051D40 100%)',
       }}
     >
-      {/* Top-Left Clinic Brand Header (matches clean reference header silhouette) */}
+      {/* Top-Left Clinic Brand Header */}
       <header className="absolute top-0 left-0 right-0 z-30 flex items-center justify-between px-5 sm:px-9 py-4 sm:py-5">
         <div className="flex items-center gap-2.5 sm:gap-3">
           <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white p-1 shadow-[0_6px_18px_rgba(3,18,45,0.35)] flex items-center justify-center overflow-hidden">
@@ -506,28 +392,70 @@ export function IntroSplash({ onFinish }: IntroSplashProps) {
         </div>
       </header>
 
-      {/* Layer Behind Globe: Giant Display Typography with "O" Centered Behind 3D Earth */}
-      <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center px-3 select-none">
+      {/* 3D WebGL Floating Particles, Soft Atmospheric Aura & Orbital Rings */}
+      <div ref={mountRef} className="absolute inset-0 z-10 pointer-events-none" />
+
+      {/* Centered Logo Medallion inside W [Logo] RLD Composition */}
+      <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center px-3 select-none">
         <div
           data-intro-title="true"
-          className={`flex flex-col items-center translate-x-[7.5%] sm:translate-x-[9.5%] transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-            titleVisible ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-3 scale-95'
+          className={`w-full grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-4 md:gap-6 transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            titleVisible ? 'opacity-100 scale-100' : 'opacity-0 scale-95'
           }`}
         >
-          <span className="self-start ml-0.5 sm:ml-2 -mb-0.5 sm:-mb-2.5 text-[9.5px] sm:text-[13.5px] font-semibold tracking-[0.22em] sm:tracking-[0.28em] uppercase text-[#DCEEFF]/95">
-            Trusted Care
-          </span>
-          <h1
-            aria-label="Trusted Care World — Dr. Saleem Tabani"
-            className="text-[clamp(3.6rem,15.5vw,13rem)] leading-[0.88] font-black tracking-[0.14em] sm:tracking-[0.17em] text-white/95 uppercase drop-shadow-[0_14px_45px_rgba(4,24,62,0.35)]"
-          >
-            WORLD
-          </h1>
-        </div>
-      </div>
+          {/* Left Letter "W" right-aligned beside centered clinic logo */}
+          <div className="flex justify-end">
+            <div className="relative inline-flex flex-col items-start">
+              <span className="absolute -top-4 sm:-top-6 left-0.5 text-[9px] sm:text-[13px] font-semibold tracking-[0.2em] sm:tracking-[0.26em] uppercase text-[#DCEEFF]/95 whitespace-nowrap">
+                Trusted Care
+              </span>
+              <span
+                aria-hidden="true"
+                className="text-[clamp(2.9rem,11.5vw,10.5rem)] leading-[0.84] font-black text-white/95 uppercase drop-shadow-[0_14px_45px_rgba(4,24,62,0.35)]"
+              >
+                W
+              </span>
+            </div>
+          </div>
 
-      {/* Interactive-Free 3D WebGL Earth Mount (z-20 sits in front of the "O" in WORLD) */}
-      <div ref={mountRef} className="absolute inset-0 z-20 pointer-events-none" />
+          {/* Dead-Center Circular Clinic Logo Medallion */}
+          <div
+            className="relative flex items-center justify-center shrink-0"
+            style={{
+              transform: `scale(${heroScale})`,
+              transition: 'transform 120ms ease-out',
+            }}
+          >
+            <span
+              aria-hidden="true"
+              className="absolute -inset-3 sm:-inset-5 rounded-full bg-gradient-to-tr from-[#5CC9FF]/45 via-[#D9F4FF]/35 to-[#2D9CFF]/45 blur-md"
+            />
+            <div className="relative w-32 h-32 sm:w-52 sm:h-52 md:w-64 md:h-64 lg:w-72 lg:h-72 rounded-full bg-white p-3.5 sm:p-5 md:p-6 shadow-[0_0_65px_rgba(128,216,255,0.68),0_22px_50px_rgba(3,20,54,0.55)] ring-4 ring-[#8CE0FF]/75 flex items-center justify-center overflow-hidden">
+              <img
+                src={LOGO_SRC}
+                alt="Dr. Saleem Tabani Medical Emblem"
+                className="w-full h-full object-contain"
+                referrerPolicy="no-referrer"
+              />
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 intro-logo-sheen"
+              />
+            </div>
+          </div>
+
+          {/* Right Letters "RLD" left-aligned beside centered clinic logo */}
+          <div className="flex justify-start">
+            <span
+              aria-hidden="true"
+              className="text-[clamp(2.9rem,11.5vw,10.5rem)] leading-[0.84] font-black tracking-[0.04em] sm:tracking-[0.06em] text-white/95 uppercase drop-shadow-[0_14px_45px_rgba(4,24,62,0.35)]"
+            >
+              RLD
+            </span>
+          </div>
+        </div>
+        <h1 className="sr-only">Trusted Care World — Dr. Saleem Tabani</h1>
+      </div>
 
       {/* Bottom Clinic Sub-Caption */}
       <div
@@ -543,7 +471,7 @@ export function IntroSplash({ onFinish }: IntroSplashProps) {
         </p>
       </div>
 
-      {/* Skip Intro Button (solid translucent fill without backdrop-filter over WebGL) */}
+      {/* Skip Intro Button */}
       <button
         type="button"
         onClick={finishIntro}
