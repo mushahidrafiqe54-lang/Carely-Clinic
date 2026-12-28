@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { createEarthTextures, latLonToVector3 } from '../utils/earthTextures';
 
 interface IntroSplashProps {
   onFinish: () => void;
@@ -6,35 +9,57 @@ interface IntroSplashProps {
 
 const LOGO_SRC = '/assets/aistudio/Dr_Saleem_Tabani_Medical_Emblem_6d8848eb.png';
 
-interface Particle {
-  angle: number;
-  dist: number;
-  speed: number;
-  size: number;
-  alpha: number;
-  drift: number;
+interface CareNode {
+  name: string;
+  lat: number;
+  lon: number;
+  phase: number;
+  scale: number;
 }
 
-interface CircuitSegment {
-  face: 0 | 1 | 2;
-  u0: number;
-  v0: number;
-  u1: number;
-  v1: number;
-  delay: number;
-  dur: number;
-}
+const GLOBAL_CARE_NODES: CareNode[] = [
+  { name: 'Karachi', lat: 24.86, lon: 67.0, phase: 0.0, scale: 1.35 },
+  { name: 'Dubai', lat: 25.2, lon: 55.27, phase: 0.9, scale: 1.15 },
+  { name: 'Riyadh', lat: 24.71, lon: 46.68, phase: 1.7, scale: 1.1 },
+  { name: 'Cairo', lat: 30.04, lon: 31.24, phase: 2.3, scale: 1.15 },
+  { name: 'Istanbul', lat: 41.01, lon: 28.98, phase: 3.1, scale: 1.05 },
+  { name: 'London', lat: 51.51, lon: -0.13, phase: 3.8, scale: 1.15 },
+  { name: 'Lagos', lat: 6.52, lon: 3.38, phase: 4.5, scale: 1.0 },
+  { name: 'Nairobi', lat: -1.29, lon: 36.82, phase: 5.1, scale: 1.1 },
+  { name: 'Johannesburg', lat: -26.2, lon: 28.04, phase: 1.3, scale: 1.05 },
+  { name: 'New Delhi', lat: 28.61, lon: 77.21, phase: 2.6, scale: 1.1 },
+  { name: 'New York', lat: 40.71, lon: -74.01, phase: 4.0, scale: 1.15 },
+  { name: 'Tokyo', lat: 35.68, lon: 139.65, phase: 5.6, scale: 1.1 },
+];
 
-// Smooth easing helpers
+const _dummy = new THREE.Object3D();
+const _nodePos = new THREE.Vector3();
+const _upVec = new THREE.Vector3(0, 1, 0);
+const _normalDir = new THREE.Vector3();
+
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 const easeOutCubic = (x: number) => 1 - Math.pow(1 - x, 3);
-const easeInOutCubic = (x: number) =>
-  x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const easeOutQuart = (x: number) => 1 - Math.pow(1 - x, 4);
+
+function detectSoftwareWebGL(): boolean {
+  try {
+    const probe = document.createElement('canvas');
+    const gl = probe.getContext('webgl2') || probe.getContext('webgl');
+    if (!gl) return true;
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+    const gpu = String(gl.getParameter(param) || '');
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+  } catch {
+    return true;
+  }
+}
 
 export function IntroSplash({ onFinish }: IntroSplashProps) {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [phase, setPhase] = useState<'rays' | 'cube' | 'logo' | 'exit'>('rays');
-  const [logoVisible, setLogoVisible] = useState(false);
+  const mountRef = useRef<HTMLDivElement | null>(null);
+  const [titleVisible, setTitleVisible] = useState(false);
+  const [subtitleVisible, setSubtitleVisible] = useState(false);
   const [exiting, setExiting] = useState(false);
   const finishedRef = useRef(false);
   const onFinishRef = useRef(onFinish);
@@ -53,7 +78,6 @@ export function IntroSplash({ onFinish }: IntroSplashProps) {
   };
 
   useEffect(() => {
-    // Respect reduced motion preferences
     if (
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -62,376 +86,468 @@ export function IntroSplash({ onFinish }: IntroSplashProps) {
       return;
     }
 
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    const container = mountRef.current;
+    if (!container) return;
 
-    let rafId = 0;
-    let width = (canvas.width = window.innerWidth * Math.min(window.devicePixelRatio || 1, 2));
-    let height = (canvas.height = window.innerHeight * Math.min(window.devicePixelRatio || 1, 2));
-    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const isSoftwareGl = detectSoftwareWebGL();
+
+    const width = container.clientWidth || window.innerWidth;
+    const height = container.clientHeight || window.innerHeight;
+
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftwareGl,
+        alpha: true,
+        powerPreference: 'high-performance',
+      });
+    } catch {
+      onFinishRef.current();
+      return;
+    }
+
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(width, height);
+    renderer.setClearColor(0x000000, 0);
+    renderer.domElement.style.display = 'block';
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+
+    // Responsive framing so the 3D Earth sits cleanly over the "O" leaving W and RLD clear
+    const computeCameraZ = (w: number, h: number) => {
+      const aspect = w / Math.max(1, h);
+      if (aspect < 1.0) {
+        return Math.max(7.6, 7.6 / Math.max(0.38, aspect));
+      }
+      return aspect < 1.35 ? 7.0 : 6.6;
+    };
+
+    const camera = new THREE.PerspectiveCamera(40, width / Math.max(1, height), 0.1, 60);
+    const baseCamZ = { value: computeCameraZ(width, height) };
+    camera.position.set(0, 0.04, baseCamZ.value);
+
+    // Mandatory studio environment lighting
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    const envTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
+    scene.environment = envTarget.texture;
+    pmremGenerator.dispose();
+
+    // 3-point warm/cool lighting rig for crisp sunlit ocean glint + rim separation
+    const hemiLight = new THREE.HemisphereLight(0x9ed8ff, 0x0c2e59, 0.85);
+    scene.add(hemiLight);
+
+    const sunKey = new THREE.DirectionalLight(0xfff8ea, 2.35);
+    sunKey.position.set(3.8, 2.4, 4.2);
+    scene.add(sunKey);
+
+    const rimLight = new THREE.DirectionalLight(0x52c8ff, 1.35);
+    rimLight.position.set(-4.5, 1.5, -2.8);
+    scene.add(rimLight);
+
+    // Procedural high-detail world textures
+    const maxAniso = renderer.capabilities.getMaxAnisotropy();
+    const textures = createEarthTextures(maxAniso, isSoftwareGl);
+
+    // Earth composite group (tilted slightly on axial Z just like a natural globe)
+    const earthTilt = new THREE.Group();
+    earthTilt.rotation.z = THREE.MathUtils.degToRad(14);
+    earthTilt.rotation.x = THREE.MathUtils.degToRad(11);
+    scene.add(earthTilt);
+
+    const earthSpinGroup = new THREE.Group();
+    // Start facing Africa / Europe / Middle East / Pakistan cleanly like the reference animation
+    const START_ROT_Y = -0.6 * Math.PI;
+    earthSpinGroup.rotation.y = START_ROT_Y;
+    earthTilt.add(earthSpinGroup);
+
+    // Part 1: Planetary Surface Sphere
+    const surfaceGeo = new THREE.SphereGeometry(1, isSoftwareGl ? 56 : 72, isSoftwareGl ? 42 : 54);
+    const surfaceMat = new THREE.MeshStandardMaterial({
+      map: textures.albedoMap,
+      roughnessMap: textures.roughnessMap,
+      bumpMap: textures.bumpMap,
+      bumpScale: 0.022,
+      roughness: 0.9,
+      metalness: 0.04,
+      envMapIntensity: 0.75,
+    });
+    const surfaceMesh = new THREE.Mesh(surfaceGeo, surfaceMat);
+    earthSpinGroup.add(surfaceMesh);
+
+    // Part 2: Drifting Cloud Shell Sphere
+    const cloudGeo = new THREE.SphereGeometry(1.018, isSoftwareGl ? 48 : 64, isSoftwareGl ? 36 : 48);
+    const cloudMat = new THREE.MeshStandardMaterial({
+      map: textures.cloudMap,
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false,
+      roughness: 0.95,
+      metalness: 0.0,
+    });
+    const cloudMesh = new THREE.Mesh(cloudGeo, cloudMat);
+    earthSpinGroup.add(cloudMesh);
+
+    // Part 3: Front Limb Fresnel Atmosphere Scatter
+    const innerAtmoGeo = new THREE.SphereGeometry(1.008, 56, 42);
+    const innerAtmoMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uColor: { value: new THREE.Color(0x5cc9ff) },
+      },
+      vertexShader: `
+        varying vec3 vNormalView;
+        varying vec3 vViewPos;
+        void main() {
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          vViewPos = -mvPos.xyz;
+          vNormalView = normalize(normalMatrix * normal);
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uColor;
+        varying vec3 vNormalView;
+        varying vec3 vViewPos;
+        void main() {
+          vec3 V = normalize(vViewPos);
+          float fresnel = pow(1.0 - max(0.0, dot(V, vNormalView)), 3.2);
+          gl_FragColor = vec4(uColor, fresnel * 0.72);
+        }
+      `,
+    });
+    const innerAtmoMesh = new THREE.Mesh(innerAtmoGeo, innerAtmoMat);
+    earthTilt.add(innerAtmoMesh);
+
+    // Part 4: Soft Outer Atmospheric Corona Glow Halo (dissolves smoothly to zero well inside boundary)
+    const outerAtmoGeo = new THREE.SphereGeometry(1.26, 56, 42);
+    const outerAtmoMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uGlowColor: { value: new THREE.Color(0x9be5ff) },
+      },
+      vertexShader: `
+        varying vec3 vNormalView;
+        varying vec3 vViewPos;
+        void main() {
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          vViewPos = -mvPos.xyz;
+          vNormalView = normalize(normalMatrix * normal);
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uGlowColor;
+        varying vec3 vNormalView;
+        varying vec3 vViewPos;
+        void main() {
+          vec3 V = normalize(vViewPos);
+          float limb = clamp(-dot(vNormalView, V), 0.0, 1.0);
+          float radialFade = smoothstep(0.08, 0.72, limb);
+          float glow = pow(radialFade, 2.8) * 0.42;
+          gl_FragColor = vec4(uGlowColor * glow, glow);
+        }
+      `,
+    });
+    const outerAtmoMesh = new THREE.Mesh(outerAtmoGeo, outerAtmoMat);
+    earthTilt.add(outerAtmoMesh);
+
+    // Part 5 & 6: Instanced Delicate Glowing Care Network Pinpoints on Continent Coordinates
+    const pinCount = GLOBAL_CARE_NODES.length;
+    const pinCoreGeo = new THREE.SphereGeometry(0.011, 10, 10);
+    const pinCoreMat = new THREE.MeshBasicMaterial({
+      color: 0xe6fbff,
+      toneMapped: false,
+    });
+    const pinCoreMesh = new THREE.InstancedMesh(pinCoreGeo, pinCoreMat, pinCount);
+    pinCoreMesh.frustumCulled = false;
+
+    const pinHaloGeo = new THREE.RingGeometry(0.014, 0.022, 20);
+    pinHaloGeo.rotateX(-Math.PI / 2);
+    const pinHaloMat = new THREE.MeshBasicMaterial({
+      color: 0x8aeaff,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.32,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const pinHaloMesh = new THREE.InstancedMesh(pinHaloGeo, pinHaloMat, pinCount);
+    pinHaloMesh.frustumCulled = false;
+
+    GLOBAL_CARE_NODES.forEach((node, idx) => {
+      latLonToVector3(node.lat, node.lon, 1.007, _nodePos);
+      _dummy.position.copy(_nodePos);
+      _dummy.scale.setScalar(node.scale);
+      _dummy.rotation.set(0, 0, 0);
+      _dummy.updateMatrix();
+      pinCoreMesh.setMatrixAt(idx, _dummy.matrix);
+
+      latLonToVector3(node.lat, node.lon, 1.012, _nodePos);
+      _normalDir.copy(_nodePos).normalize();
+      _dummy.position.copy(_nodePos);
+      _dummy.quaternion.setFromUnitVectors(_upVec, _normalDir);
+      _dummy.scale.setScalar(node.scale);
+      _dummy.updateMatrix();
+      pinHaloMesh.setMatrixAt(idx, _dummy.matrix);
+    });
+    pinCoreMesh.instanceMatrix.needsUpdate = true;
+    pinHaloMesh.instanceMatrix.needsUpdate = true;
+    pinCoreMesh.computeBoundingSphere();
+    pinHaloMesh.computeBoundingSphere();
+    earthSpinGroup.add(pinCoreMesh);
+    earthSpinGroup.add(pinHaloMesh);
+
+    // Ambient Floating Bokeh / Orbital Dust Field
+    const particleCount = 72;
+    const pPositions = new Float32Array(particleCount * 3);
+    const pSeeds = new Float32Array(particleCount);
+    for (let i = 0; i < particleCount; i++) {
+      pPositions[i * 3] = (Math.random() - 0.5) * 6.5;
+      pPositions[i * 3 + 1] = (Math.random() - 0.5) * 3.8;
+      pPositions[i * 3 + 2] = (Math.random() - 0.5) * 3.2 - 0.8;
+      pSeeds[i] = Math.random() * Math.PI * 2;
+    }
+    const particleGeo = new THREE.BufferGeometry();
+    particleGeo.setAttribute('position', new THREE.BufferAttribute(pPositions, 3));
+    const particleMat = new THREE.PointsMaterial({
+      size: 0.085,
+      map: textures.glowSpriteMap,
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      color: 0xbfe9ff,
+    });
+    const particleField = new THREE.Points(particleGeo, particleMat);
+    scene.add(particleField);
+
+    if (!isSoftwareGl) {
+      renderer.compile(scene, camera);
+    }
 
     const handleResize = () => {
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
-      width = canvas.width = window.innerWidth * dpr;
-      height = canvas.height = window.innerHeight * dpr;
+      if (!mountRef.current) return;
+      const w = mountRef.current.clientWidth || window.innerWidth;
+      const h = mountRef.current.clientHeight || window.innerHeight;
+      baseCamZ.value = computeCameraZ(w, h);
+      camera.aspect = w / Math.max(1, h);
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+      renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     };
     window.addEventListener('resize', handleResize);
 
-    // Pre-generate luminous floating particles
-    const particles: Particle[] = Array.from({ length: 64 }, () => ({
-      angle: Math.random() * Math.PI * 2,
-      dist: 0.08 + Math.random() * 0.52,
-      speed: 0.015 + Math.random() * 0.04,
-      size: 1.1 + Math.random() * 2.4,
-      alpha: 0.25 + Math.random() * 0.65,
-      drift: (Math.random() - 0.5) * 0.14,
-    }));
+    let frameId = 0;
+    let titleGate = false;
+    let subtitleGate = false;
+    let startTime: number | null = null;
+    const TOTAL_MS = 4200;
 
-    // Pre-generate glowing isometric circuit/cube wireframe traces across 3 faces
-    const segments: CircuitSegment[] = [];
-    for (let f = 0; f < 3; f++) {
-      const face = f as 0 | 1 | 2;
-      for (let i = 0; i < 24; i++) {
-        const horiz = i % 2 === 0;
-        const u0 = Math.random() * 0.92;
-        const v0 = Math.random() * 0.92;
-        const len = 0.1 + Math.random() * 0.32;
-        segments.push({
-          face,
-          u0,
-          v0,
-          u1: horiz ? Math.min(1, u0 + len) : u0,
-          v1: horiz ? v0 : Math.min(1, v0 + len),
-          delay: 0.68 + Math.random() * 0.72,
-          dur: 0.38 + Math.random() * 0.32,
-        });
+    function afterDraw(cb: () => void) {
+      const gl = renderer.getContext() as WebGL2RenderingContext;
+      const sync = gl.fenceSync ? gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) : null;
+      if (!sync) {
+        frameId = window.setTimeout(cb, 80);
+        return;
       }
-      // Subtle grid outer frame edges
-      segments.push(
-        { face, u0: 0, v0: 0, u1: 1, v1: 0, delay: 0.72 + f * 0.06, dur: 0.5 },
-        { face, u0: 0, v0: 0, u1: 0, v1: 1, delay: 0.72 + f * 0.06, dur: 0.5 },
-        { face, u0: 1, v0: 0, u1: 1, v1: 1, delay: 1.05 + f * 0.06, dur: 0.48 },
-        { face, u0: 0, v0: 1, u1: 1, v1: 1, delay: 1.05 + f * 0.06, dur: 0.48 }
-      );
+      gl.flush();
+      let polls = 0;
+      const poll = () => {
+        const state = gl.getSyncParameter(sync, gl.SYNC_STATUS);
+        if (state === gl.UNSIGNALED && polls < 40) {
+          polls += 1;
+          frameId = window.setTimeout(poll, 5);
+        } else {
+          gl.deleteSync(sync);
+          frameId = window.setTimeout(cb, 80);
+        }
+      };
+      frameId = window.setTimeout(poll, 5);
     }
 
-    const startTime = performance.now();
-    const TOTAL_MS = 3550;
-
-    // 3D Isometric Cube Face Basis Vectors (matching the 3-ray vertex in the video)
-    const projectVertex = (
-      x: number,
-      y: number,
-      z: number,
-      rotY: number,
-      rotX: number,
-      scale: number,
-      cx: number,
-      cy: number
-    ) => {
-      // Rotate Y
-      const cosY = Math.cos(rotY);
-      const sinY = Math.sin(rotY);
-      const x1 = x * cosY - z * sinY;
-      const z1 = x * sinY + z * cosY;
-      // Rotate X
-      const cosX = Math.cos(rotX);
-      const sinX = Math.sin(rotX);
-      const y2 = y * cosX - z1 * sinX;
-      const z2 = y * sinX + z1 * cosX;
-      // Mild perspective
-      const persp = 4.6 / (4.6 - z2 * 0.9);
-      return {
-        x: cx + x1 * scale * persp,
-        y: cy + y2 * scale * persp,
-      };
-    };
-
-    const drawFacePoint = (
-      face: 0 | 1 | 2,
-      u: number,
-      v: number,
-      rotY: number,
-      rotX: number,
-      scale: number,
-      cx: number,
-      cy: number
-    ) => {
-      // Center cube around (0,0,0) with side 1.0 spanning [-0.5, 0.5]
-      const a = u - 0.5;
-      const b = v - 0.5;
-      if (face === 0) return projectVertex(a, b, 0.5, rotY, rotX, scale, cx, cy);
-      if (face === 1) return projectVertex(0.5, b, 0.5 - u, rotY, rotX, scale, cx, cy);
-      return projectVertex(a, 0.5, 0.5 - v, rotY, rotX, scale, cx, cy);
-    };
-
-    let stageShown = 0;
-
-    const render = (now: number) => {
+    const tick = () => {
       if (finishedRef.current) return;
-      const elapsedSec = (now - startTime) / 1000;
-      const cx = width / 2;
-      const cy = height / 2;
-      const minDim = Math.min(width, height);
+      const now = performance.now();
+      if (startTime === null) {
+        startTime = now;
+      }
+      const elapsedMs = now - startTime;
+      const elapsedSec = elapsedMs / 1000;
 
-      // Update React UI phase gates sparingly
-      if (elapsedSec > 0.7 && stageShown < 1) {
-        stageShown = 1;
-        setPhase('cube');
+      // Stagger UI typography reveal behind & beneath the globe
+      if (elapsedSec > 0.25 && !titleGate) {
+        titleGate = true;
+        setTitleVisible(true);
       }
-      if (elapsedSec > 1.85 && stageShown < 2) {
-        stageShown = 2;
-        setPhase('logo');
-        setLogoVisible(true);
+      if (elapsedSec > 0.72 && !subtitleGate) {
+        subtitleGate = true;
+        setSubtitleVisible(true);
       }
-      if (elapsedSec > 3.15 && stageShown < 3) {
-        stageShown = 3;
-        setPhase('exit');
+      if (elapsedMs >= TOTAL_MS) {
         finishIntro();
         return;
       }
 
-      // Rich obsidian-emerald atmospheric backdrop
-      ctx.clearRect(0, 0, width, height);
-      const bgGrad = ctx.createRadialGradient(cx, cy, minDim * 0.02, cx, cy, minDim * 0.82);
-      bgGrad.addColorStop(0, '#1C3F2C');
-      bgGrad.addColorStop(0.38, '#0D2116');
-      bgGrad.addColorStop(1, '#050C08');
-      ctx.fillStyle = bgGrad;
-      ctx.fillRect(0, 0, width, height);
+      // Smooth zoom-in reveal of the 3D Earth globe (0.0s -> 0.85s) matching the video entrance
+      const zoomProgress = easeOutQuart(clamp01(elapsedSec / 0.85));
+      const settleBreath = 1 + Math.sin(elapsedSec * 1.4) * 0.008;
+      const globeScale = (0.58 + 0.42 * zoomProgress) * settleBreath;
+      earthTilt.scale.setScalar(globeScale);
 
-      // Phase 1: 3 Luminous Volumetric Beams meeting at the center (0.0s – 1.7s)
-      const rayGrow = easeOutCubic(clamp01(elapsedSec / 0.65));
-      const rayFadeOut = 1 - easeInOutCubic(clamp01((elapsedSec - 1.55) / 0.85));
-      const rayAlpha = rayGrow * rayFadeOut;
+      // Gentle camera dolly forward during entrance
+      const dollyProgress = easeOutCubic(clamp01(elapsedSec / 0.95));
+      camera.position.z = baseCamZ.value + (1 - dollyProgress) * 0.55;
 
-      if (rayAlpha > 0.01) {
-        const beamLen = minDim * 0.44 * rayGrow;
-        const angles = [-Math.PI / 2, Math.PI / 6, (5 * Math.PI) / 6];
+      // Natural West-to-East Earth rotation + faster cloud atmospheric drift
+      earthSpinGroup.rotation.y = START_ROT_Y + elapsedSec * 0.25;
+      cloudMesh.rotation.y = elapsedSec * 0.075;
 
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
+      // Subtle floating drift on ambient particles
+      particleField.rotation.y = elapsedSec * 0.025;
+      particleField.position.y = Math.sin(elapsedSec * 0.6) * 0.06;
 
-        // Center bright starburst core
-        const coreGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, minDim * 0.24 * rayGrow);
-        coreGrad.addColorStop(0, `rgba(255, 255, 245, ${0.95 * rayAlpha})`);
-        coreGrad.addColorStop(0.18, `rgba(182, 224, 194, ${0.55 * rayAlpha})`);
-        coreGrad.addColorStop(0.5, `rgba(74, 134, 96, ${0.22 * rayAlpha})`);
-        coreGrad.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = coreGrad;
-        ctx.beginPath();
-        ctx.arc(cx, cy, minDim * 0.24 * rayGrow, 0, Math.PI * 2);
-        ctx.fill();
-
-        // 3 symmetric luminous rays + soft flare cones
-        angles.forEach((ang) => {
-          const ex = cx + Math.cos(ang) * beamLen;
-          const ey = cy + Math.sin(ang) * beamLen;
-
-          // Wide soft volumetric beam
-          const wideGrad = ctx.createLinearGradient(cx, cy, ex, ey);
-          wideGrad.addColorStop(0, `rgba(244, 252, 246, ${0.62 * rayAlpha})`);
-          wideGrad.addColorStop(0.35, `rgba(143, 196, 158, ${0.34 * rayAlpha})`);
-          wideGrad.addColorStop(1, 'rgba(143, 196, 158, 0)');
-          ctx.strokeStyle = wideGrad;
-          ctx.lineWidth = minDim * 0.028;
-          ctx.lineCap = 'round';
-          ctx.beginPath();
-          ctx.moveTo(cx, cy);
-          ctx.lineTo(ex, ey);
-          ctx.stroke();
-
-          // Sharp white-gold luminous core line
-          const sharpGrad = ctx.createLinearGradient(cx, cy, ex, ey);
-          sharpGrad.addColorStop(0, `rgba(255, 255, 255, ${0.98 * rayAlpha})`);
-          sharpGrad.addColorStop(0.55, `rgba(218, 242, 224, ${0.72 * rayAlpha})`);
-          sharpGrad.addColorStop(1, 'rgba(218, 242, 224, 0)');
-          ctx.strokeStyle = sharpGrad;
-          ctx.lineWidth = Math.max(2, 3.2 * dpr);
-          ctx.beginPath();
-          ctx.moveTo(cx, cy);
-          ctx.lineTo(ex, ey);
-          ctx.stroke();
-        });
-
-        ctx.restore();
+      // Animate beacon ring pulses on continent pins
+      for (let i = 0; i < pinCount; i++) {
+        const node = GLOBAL_CARE_NODES[i];
+        const ringWave = 0.72 + 0.62 * (0.5 + 0.5 * Math.sin(elapsedSec * 3.4 + node.phase));
+        latLonToVector3(node.lat, node.lon, 1.012, _nodePos);
+        _normalDir.copy(_nodePos).normalize();
+        _dummy.position.copy(_nodePos);
+        _dummy.quaternion.setFromUnitVectors(_upVec, _normalDir);
+        _dummy.scale.setScalar(node.scale * ringWave);
+        _dummy.updateMatrix();
+        pinHaloMesh.setMatrixAt(i, _dummy.matrix);
       }
+      pinHaloMesh.instanceMatrix.needsUpdate = true;
 
-      // Phase 2: Rotating 3D Glowing Circuit Wireframe Cube (0.68s – 2.55s)
-      const cubeAlpha =
-        clamp01((elapsedSec - 0.65) / 0.25) *
-        (1 - easeInOutCubic(clamp01((elapsedSec - 1.95) / 0.6)));
+      renderer.render(scene, camera);
 
-      if (cubeAlpha > 0.01) {
-        const cubeExpand = 0.86 + easeOutCubic(clamp01((elapsedSec - 1.8) / 0.75)) * 0.52;
-        const rotY = -0.68 + easeInOutCubic(clamp01((elapsedSec - 0.65) / 1.8)) * 0.72;
-        const rotX = 0.42 - easeInOutCubic(clamp01((elapsedSec - 0.65) / 1.8)) * 0.14;
-        const scale = minDim * 0.34 * cubeExpand;
-
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.lineCap = 'round';
-
-        segments.forEach((seg) => {
-          const p = easeOutCubic(clamp01((elapsedSec - seg.delay) / seg.dur));
-          if (p <= 0.005) return;
-
-          const curU = seg.u0 + (seg.u1 - seg.u0) * p;
-          const curV = seg.v0 + (seg.v1 - seg.v0) * p;
-
-          const a = drawFacePoint(seg.face, seg.u0, seg.v0, rotY, rotX, scale, cx, cy);
-          const b = drawFacePoint(seg.face, curU, curV, rotY, rotX, scale, cx, cy);
-
-          // Soft emerald glow stroke
-          ctx.strokeStyle = `rgba(143, 200, 160, ${0.42 * cubeAlpha})`;
-          ctx.lineWidth = Math.max(2, 4.2 * dpr);
-          ctx.beginPath();
-          ctx.moveTo(a.x, a.y);
-          ctx.lineTo(b.x, b.y);
-          ctx.stroke();
-
-          // Sharp crisp inner luminous line
-          ctx.strokeStyle = `rgba(245, 255, 248, ${0.88 * cubeAlpha})`;
-          ctx.lineWidth = Math.max(1, 1.5 * dpr);
-          ctx.beginPath();
-          ctx.moveTo(a.x, a.y);
-          ctx.lineTo(b.x, b.y);
-          ctx.stroke();
-
-          // Tiny spark dot at leading tip while drawing
-          if (p < 0.98) {
-            ctx.fillStyle = `rgba(255, 255, 255, ${0.95 * cubeAlpha})`;
-            ctx.beginPath();
-            ctx.arc(b.x, b.y, 2.2 * dpr, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        });
-
-        ctx.restore();
-      }
-
-      // Phase 3: Radiant Logo Back-RaysBurst (1.75s – end)
-      const burstP = easeOutCubic(clamp01((elapsedSec - 1.75) / 0.85));
-      if (burstP > 0.01) {
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        const haloR = minDim * (0.28 + burstP * 0.24);
-        const halo = ctx.createRadialGradient(cx, cy, minDim * 0.04, cx, cy, haloR);
-        halo.addColorStop(0, `rgba(255, 255, 250, ${0.48 * burstP})`);
-        halo.addColorStop(0.4, `rgba(143, 198, 159, ${0.26 * burstP})`);
-        halo.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = halo;
-        ctx.beginPath();
-        ctx.arc(cx, cy, haloR, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Subtle rotating god-rays behind emblem
-        const rayCount = 12;
-        for (let i = 0; i < rayCount; i++) {
-          const ang = (i / rayCount) * Math.PI * 2 + elapsedSec * 0.14;
-          const len = minDim * (0.34 + (i % 2) * 0.14) * burstP;
-          const rx = cx + Math.cos(ang) * len;
-          const ry = cy + Math.sin(ang) * len;
-          const rg = ctx.createLinearGradient(cx, cy, rx, ry);
-          rg.addColorStop(0, `rgba(225, 245, 232, ${0.18 * burstP})`);
-          rg.addColorStop(1, 'rgba(225, 245, 232, 0)');
-          ctx.strokeStyle = rg;
-          ctx.lineWidth = minDim * 0.04;
-          ctx.beginPath();
-          ctx.moveTo(cx, cy);
-          ctx.lineTo(rx, ry);
-          ctx.stroke();
-        }
-        ctx.restore();
-      }
-
-      // Floating Ambient Luminous Particles across entire animation
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      particles.forEach((pt) => {
-        const curDist = pt.dist + elapsedSec * pt.speed;
-        const curAng = pt.angle + elapsedSec * pt.drift;
-        const px = cx + Math.cos(curAng) * minDim * curDist;
-        const py = cy + Math.sin(curAng) * minDim * curDist;
-        const twinkle = 0.55 + 0.45 * Math.sin(elapsedSec * 5 + pt.angle * 7);
-        const fade = clamp01(elapsedSec / 0.35);
-        ctx.fillStyle = `rgba(224, 246, 230, ${pt.alpha * twinkle * fade * 0.85})`;
-        ctx.beginPath();
-        ctx.arc(px, py, pt.size * dpr, 0, Math.PI * 2);
-        ctx.fill();
-      });
-      ctx.restore();
-
-      if (now - startTime < TOTAL_MS) {
-        rafId = requestAnimationFrame(render);
+      if (isSoftwareGl) {
+        afterDraw(tick);
+      } else {
+        frameId = requestAnimationFrame(tick);
       }
     };
 
-    rafId = requestAnimationFrame(render);
+    if (isSoftwareGl) {
+      tick();
+    } else {
+      frameId = requestAnimationFrame(tick);
+    }
 
     return () => {
-      cancelAnimationFrame(rafId);
+      cancelAnimationFrame(frameId);
+      window.clearTimeout(frameId);
       window.removeEventListener('resize', handleResize);
+      surfaceGeo.dispose();
+      surfaceMat.dispose();
+      cloudGeo.dispose();
+      cloudMat.dispose();
+      innerAtmoGeo.dispose();
+      innerAtmoMat.dispose();
+      outerAtmoGeo.dispose();
+      outerAtmoMat.dispose();
+      pinCoreGeo.dispose();
+      pinCoreMat.dispose();
+      pinHaloGeo.dispose();
+      pinHaloMat.dispose();
+      particleGeo.dispose();
+      particleMat.dispose();
+      textures.dispose();
+      envTarget.dispose();
+      renderer.dispose();
+      if (renderer.domElement.parentNode === container) {
+        container.removeChild(renderer.domElement);
+      }
     };
   }, []);
 
   return (
     <div
       role="presentation"
-      className={`fixed inset-0 z-[100] flex flex-col items-center justify-center overflow-hidden bg-[#050C08] transition-opacity duration-500 ease-out ${
+      className={`fixed inset-0 z-[100] overflow-hidden transition-opacity duration-500 ease-out ${
         exiting ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
+      style={{
+        background:
+          'radial-gradient(circle at 50% 48%, #2E90EB 0%, #1567BE 44%, #09356D 82%, #051D40 100%)',
+      }}
     >
-      {/* 60fps Volumetric Light-Rays + 3D Circuit Cube Canvas */}
-      <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" />
-
-      {/* Revealed Clinic Logo Centerpiece */}
-      <div
-        className={`relative z-10 flex flex-col items-center justify-center px-6 text-center transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-          logoVisible
-            ? 'opacity-100 scale-100 translate-y-0'
-            : 'opacity-0 scale-75 translate-y-3 pointer-events-none'
-        }`}
-      >
-        <div className="relative flex items-center justify-center mb-5">
-          {/* Glowing Outer Corona Ring */}
-          <span
-            aria-hidden="true"
-            className="absolute -inset-4 rounded-full bg-gradient-to-tr from-[#8FA897]/35 via-white/30 to-[#2D5940]/35 blur-md splash-ring-pulse"
-          />
-          {/* Crisp White Circular Emblem Frame */}
-          <div className="relative w-36 h-36 sm:w-44 sm:h-44 rounded-full bg-white p-3 shadow-[0_0_65px_rgba(195,232,206,0.52),0_22px_50px_rgba(0,0,0,0.5)] flex items-center justify-center overflow-hidden ring-2 ring-[#CFE4D5]/80">
+      {/* Top-Left Clinic Brand Header (matches clean reference header silhouette) */}
+      <header className="absolute top-0 left-0 right-0 z-30 flex items-center justify-between px-5 sm:px-9 py-4 sm:py-5">
+        <div className="flex items-center gap-2.5 sm:gap-3">
+          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white p-1 shadow-[0_6px_18px_rgba(3,18,45,0.35)] flex items-center justify-center overflow-hidden">
             <img
               src={LOGO_SRC}
-              alt="Dr. Saleem Tabani Medical Emblem"
+              alt="Dr. Saleem Tabani Clinic"
               className="w-full h-full object-contain"
               referrerPolicy="no-referrer"
             />
-            {/* Diagonal Light Sheen Sweep */}
-            {phase === 'logo' && (
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 intro-logo-sheen"
-              />
-            )}
+          </div>
+          <div className="leading-tight">
+            <p className="text-[13px] sm:text-[14px] font-bold tracking-[0.14em] uppercase text-white">
+              TabaniCare
+            </p>
+            <p className="text-[10.5px] sm:text-[11px] font-medium text-[#CBE4FF]/85 tracking-wide">
+              Dr. Saleem Tabani
+            </p>
           </div>
         </div>
+      </header>
 
-        <h1 className="text-[clamp(1.65rem,3.4vw,2.35rem)] font-bold tracking-[-0.025em] text-white drop-shadow-[0_4px_20px_rgba(0,0,0,0.55)]">
-          Dr. Saleem Tabani
-        </h1>
-        <p className="text-[12px] sm:text-[13px] font-semibold tracking-[0.26em] uppercase text-[#C7DFCE] mt-1.5">
-          General Physician · Your Health, Our Priority
+      {/* Layer Behind Globe: Giant Display Typography with "O" Centered Behind 3D Earth */}
+      <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center px-3 select-none">
+        <div
+          data-intro-title="true"
+          className={`flex flex-col items-center translate-x-[7.5%] sm:translate-x-[9.5%] transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            titleVisible ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-3 scale-95'
+          }`}
+        >
+          <span className="self-start ml-0.5 sm:ml-2 -mb-0.5 sm:-mb-2.5 text-[9.5px] sm:text-[13.5px] font-semibold tracking-[0.22em] sm:tracking-[0.28em] uppercase text-[#DCEEFF]/95">
+            Trusted Care
+          </span>
+          <h1
+            aria-label="Trusted Care World — Dr. Saleem Tabani"
+            className="text-[clamp(3.6rem,15.5vw,13rem)] leading-[0.88] font-black tracking-[0.14em] sm:tracking-[0.17em] text-white/95 uppercase drop-shadow-[0_14px_45px_rgba(4,24,62,0.35)]"
+          >
+            WORLD
+          </h1>
+        </div>
+      </div>
+
+      {/* Interactive-Free 3D WebGL Earth Mount (z-20 sits in front of the "O" in WORLD) */}
+      <div ref={mountRef} className="absolute inset-0 z-20 pointer-events-none" />
+
+      {/* Bottom Clinic Sub-Caption */}
+      <div
+        className={`pointer-events-none absolute bottom-16 sm:bottom-12 left-0 right-0 z-30 flex flex-col items-center text-center px-6 transition-all duration-700 ease-out ${
+          subtitleVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2'
+        }`}
+      >
+        <p className="text-[12px] sm:text-[13.5px] font-semibold tracking-[0.22em] uppercase text-[#DCEEFF]/95">
+          Dr. Saleem Tabani · General Physician
+        </p>
+        <p className="text-[11.5px] sm:text-[12.5px] text-[#B8DBFF]/80 mt-1">
+          Accessible, Compassionate Healthcare for Every Home
         </p>
       </div>
 
-      {/* Subtle Skip Button */}
+      {/* Skip Intro Button (solid translucent fill without backdrop-filter over WebGL) */}
       <button
         type="button"
         onClick={finishIntro}
-        className="absolute bottom-6 right-6 z-20 px-4 py-2 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-[12.5px] font-medium text-white/85 hover:text-white backdrop-blur-sm transition-colors cursor-pointer"
+        className="absolute bottom-5 right-5 sm:bottom-6 sm:right-6 z-30 px-4 py-2 rounded-full bg-[#07264D]/80 hover:bg-[#0B3568] border border-white/25 text-[12.5px] font-semibold text-white transition-colors cursor-pointer"
       >
         Skip Intro
       </button>

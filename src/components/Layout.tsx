@@ -108,7 +108,7 @@ export function Layout({ activePage, authUser, onNavigate, children }: LayoutPro
               {authUser ? <UserIcon className="w-4 h-4" /> : <LogIn className="w-4 h-4" />}
               <span>{authUser ? 'Account' : 'Login'}</span>
             </button>
-            <PWAInstallButton variant="header" />
+            <PWAInstallButton variant="icon" enableLaunchBanner className="w-10 h-10" />
             <button
               type="button"
               onClick={() => handleLink('appointments')}

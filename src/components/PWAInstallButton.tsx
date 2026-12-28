@@ -15,6 +15,7 @@ import { usePWAInstall } from '../hooks/usePWAInstall';
 
 interface PWAInstallButtonProps {
   variant?: 'header' | 'icon' | 'pill' | 'block';
+  enableLaunchBanner?: boolean;
   className?: string;
 }
 
@@ -23,6 +24,7 @@ type GuideMode = 'embedded' | 'ios' | 'open-app' | 'browser-hint';
 
 export function PWAInstallButton({
   variant = 'pill',
+  enableLaunchBanner = false,
   className = '',
 }: PWAInstallButtonProps) {
   const {
@@ -51,13 +53,15 @@ export function PWAInstallButton({
     };
   }, []);
 
+  const shouldHandleLaunchBanner = enableLaunchBanner || variant === 'header';
+
   useEffect(() => {
-    if (variant !== 'header' || typeof window === 'undefined') return;
+    if (!shouldHandleLaunchBanner || typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
     if (params.get('install') === '1' && !isEmbedded && !isStandalone) {
       setShowUrlInstallBanner(true);
     }
-  }, [variant, isEmbedded, isStandalone]);
+  }, [shouldHandleLaunchBanner, isEmbedded, isStandalone]);
 
   useEffect(() => {
     if (isInstalled && showUrlInstallBanner) {
@@ -234,18 +238,34 @@ export function PWAInstallButton({
           onClick={handleClick}
           disabled={stage === 'downloading' || stage === 'installing'}
           title={
-            showOpenAppState
+            stage === 'downloading'
+              ? `Downloading ${progress}%`
+              : stage === 'installing'
+              ? 'Installing...'
+              : showOpenAppState
               ? 'Open Dr. Saleem Tabani App'
               : 'Install App on Phone or PC'
           }
-          aria-label={showOpenAppState ? 'Open TabaniCare App' : 'Install App'}
-          className={`rounded-full border border-[#DCE3DD] bg-white hover:border-[#1D3729] hover:bg-[#1D3729] text-[#1D3729] hover:text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer disabled:cursor-wait ${className || 'w-10 h-10'}`}
+          aria-label={
+            stage === 'downloading'
+              ? `Downloading ${progress}%`
+              : stage === 'installing'
+              ? 'Installing app'
+              : showOpenAppState
+              ? 'Open TabaniCare App'
+              : 'Install App'
+          }
+          className={`rounded-full border ${
+            showOpenAppState
+              ? 'border-[#1D7A43]/30 bg-[#E8F4EC] text-[#1D7A43] hover:border-[#1D7A43] hover:bg-[#1D7A43] hover:text-white'
+              : 'border-[#DCE3DD] bg-white text-[#1D3729] hover:border-[#1D3729] hover:bg-[#1D3729] hover:text-white'
+          } flex items-center justify-center transition-colors shrink-0 cursor-pointer disabled:cursor-wait ${className || 'w-10 h-10'}`}
         >
           {renderIcon()}
         </button>
       )}
 
-      {showUrlInstallBanner && variant === 'header' && !isInstalled && (
+      {showUrlInstallBanner && shouldHandleLaunchBanner && !isInstalled && (
         <div className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-6 sm:w-[360px] z-[60] rounded-2xl bg-[#1D3729] text-white p-4 shadow-2xl border border-white/15 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <img
