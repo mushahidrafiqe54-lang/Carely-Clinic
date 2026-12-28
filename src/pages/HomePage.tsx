@@ -1,13 +1,15 @@
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import {
   Activity,
   ArrowRight,
+  Bot,
   Calendar,
   CalendarCheck,
   Headphones,
   HeartPulse,
   Microscope,
   Play,
+  Send,
   ShieldCheck,
   Stethoscope,
   Baby,
@@ -23,6 +25,7 @@ import {
   HERO_IMAGE,
 } from '../data/clinicData';
 import { useClinicData } from '../context/ClinicDataContext';
+import { useClinicAI } from '../context/ClinicAIContext';
 import { SafeImage } from '../components/SafeImage';
 import { VideoSection } from '../components/VideoSection';
 import type { PageId, PatientReview } from '../types';
@@ -43,9 +46,23 @@ const SERVICE_ICONS: Record<string, typeof Stethoscope> = {
 
 export function HomePage({ reviews, onNavigate }: HomePageProps) {
   const { homeContent, services, doctors } = useClinicData();
+  const { sendMessage } = useClinicAI();
   const [activeServiceId, setActiveServiceId] = useState<string | null>(null);
+  const [quickQuestion, setQuickQuestion] = useState('');
   const visibleServices = services.filter((s) => !s.hidden);
   const leadDoctor = doctors.find((d) => d.isLead) ?? doctors[0];
+
+  const handleQuickAsk = (e: FormEvent) => {
+    e.preventDefault();
+    const q = quickQuestion.trim();
+    if (!q) {
+      onNavigate('ai');
+      return;
+    }
+    setQuickQuestion('');
+    onNavigate('ai');
+    void sendMessage(q);
+  };
 
   const featuredReviews = reviews.slice(0, 3);
   const averageRating =
@@ -525,8 +542,73 @@ export function HomePage({ reviews, onNavigate }: HomePageProps) {
         </div>
       </section>
 
+      {/* ===== INTEGRATED AI Q&A SECTION ===== */}
+      <section className="pt-14 lg:pt-18">
+        <div className="max-w-[1320px] mx-auto px-5 sm:px-8">
+          <div className="rounded-[30px] bg-white border border-[#DCE3DD] p-6 sm:p-10 soft-elevated">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-center">
+              <div className="lg:col-span-5">
+                <div className="inline-flex items-center gap-2 text-[13px] font-semibold text-[#1D3729] mb-2.5">
+                  <Bot className="w-4 h-4" />
+                  <span>TabaniCare AI Assistant</span>
+                </div>
+                <h2 className="text-[clamp(1.6rem,2.8vw,2.25rem)] font-bold leading-[1.14] tracking-[-0.03em] text-[#0F1813] text-balance mb-2.5">
+                  Ask Any Question, Get an Instant Answer
+                </h2>
+                <p className="text-[14.5px] sm:text-[15.5px] leading-relaxed text-[#526158]">
+                  Ask about clinic timings, medicines, health tips, study topics, coding, or any general question in English, Urdu, or Roman Urdu.
+                </p>
+              </div>
+
+              <div className="lg:col-span-7 space-y-3.5">
+                <form
+                  onSubmit={handleQuickAsk}
+                  className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5"
+                >
+                  <input
+                    type="text"
+                    value={quickQuestion}
+                    onChange={(e) => setQuickQuestion(e.target.value)}
+                    placeholder="Ask anything — clinic fee, medicine info, or any general question..."
+                    className="flex-1 min-h-[48px] rounded-full border border-[#DCE3DD] bg-[#F6F7F4] px-5 py-3 text-[14.5px] text-[#0F1813] placeholder:text-[#6F7D74] focus:bg-white focus:border-[#1D3729] focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-[#1D3729] hover:bg-[#14271D] text-white text-[14px] font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <Send className="w-4 h-4" />
+                    <span>Ask AI</span>
+                  </button>
+                </form>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {[
+                    'Clinic timings & fee?',
+                    'Fever & cough syrups?',
+                    'How to book online consultation?',
+                    'Ask a general question',
+                  ].map((prompt) => (
+                    <button
+                      key={prompt}
+                      type="button"
+                      onClick={() => {
+                        onNavigate('ai');
+                        void sendMessage(prompt);
+                      }}
+                      className="px-3.5 py-1.5 rounded-full border border-[#DCE3DD] bg-[#F6F7F4] hover:bg-[#E3ECE5] hover:border-[#1D3729]/30 text-[12.5px] font-medium text-[#35463C] transition-colors cursor-pointer"
+                    >
+                      {prompt}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* ===== BOTTOM CTA BANNER ===== */}
-      <section className="pt-16 lg:pt-20">
+      <section className="pt-14 lg:pt-18">
         <div className="max-w-[1320px] mx-auto px-5 sm:px-8">
           <div className="rounded-[34px] bg-[#1D3729] text-white px-7 py-12 sm:px-12 sm:py-16 relative overflow-hidden">
             <div

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  Check,
   CheckCircle2,
+  Copy,
   Download,
   ExternalLink,
   Loader2,
@@ -17,6 +19,7 @@ interface PWAInstallButtonProps {
 }
 
 type InstallStage = 'idle' | 'downloading' | 'installing' | 'installed';
+type GuideMode = 'embedded' | 'ios' | 'open-app' | 'browser-hint';
 
 export function PWAInstallButton({
   variant = 'pill',
@@ -35,7 +38,9 @@ export function PWAInstallButton({
   const [stage, setStage] = useState<InstallStage>('idle');
   const [progress, setProgress] = useState(0);
   const [showGuide, setShowGuide] = useState(false);
-  const [guideMode, setGuideMode] = useState<'ios' | 'open-app' | 'browser-hint'>('browser-hint');
+  const [guideMode, setGuideMode] = useState<GuideMode>('browser-hint');
+  const [showUrlInstallBanner, setShowUrlInstallBanner] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
   const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -46,6 +51,20 @@ export function PWAInstallButton({
     };
   }, []);
 
+  useEffect(() => {
+    if (variant !== 'header' || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('install') === '1' && !isEmbedded && !isStandalone) {
+      setShowUrlInstallBanner(true);
+    }
+  }, [variant, isEmbedded, isStandalone]);
+
+  useEffect(() => {
+    if (isInstalled && showUrlInstallBanner) {
+      setShowUrlInstallBanner(false);
+    }
+  }, [isInstalled, showUrlInstallBanner]);
+
   // Hide install button when already running inside the installed standalone app window
   if (isStandalone && stage !== 'installed') {
     return null;
@@ -53,19 +72,20 @@ export function PWAInstallButton({
 
   const standaloneUrl =
     typeof window !== 'undefined'
-      ? `${window.location.origin}${window.location.pathname}${window.location.search}`
+      ? `${window.location.origin}${window.location.pathname}`
       : '/';
+  const installLaunchUrl = `${standaloneUrl}?install=1`;
 
   const runDirectInstall = async () => {
     if (stage === 'downloading' || stage === 'installing') return;
 
     setStage('downloading');
-    setProgress(22);
+    setProgress(25);
 
-    const promptPromise = waitForPrompt(isInstallable ? 50 : 1400);
+    const promptPromise = waitForPrompt(isInstallable ? 20 : 1400);
 
     await new Promise<void>((resolve) => {
-      let current = 22;
+      let current = 25;
       let resolved = false;
       let readyEvent: Awaited<typeof promptPromise> | undefined;
 
@@ -74,8 +94,7 @@ export function PWAInstallButton({
       });
 
       timerRef.current = window.setInterval(() => {
-        // Accelerate quickly once prompt is ready; smoothly hold near 90% if still waiting for SW/Chrome
-        const step = readyEvent ? 28 : current < 88 ? 14 : 2;
+        const step = readyEvent ? 32 : current < 88 ? 14 : 2;
         current = Math.min(readyEvent ? 100 : 94, current + step);
         setProgress(current);
 
@@ -89,10 +108,10 @@ export function PWAInstallButton({
             resolve();
           }
         }
-      }, 95);
+      }, 80);
 
       promptPromise.then((evt) => {
-        if (evt && current >= 65) {
+        if (evt && current >= 70) {
           setProgress(100);
           if (timerRef.current !== null) {
             window.clearInterval(timerRef.current);
@@ -110,7 +129,15 @@ export function PWAInstallButton({
     if (!promptEvent) {
       setStage('idle');
       setProgress(0);
-      setGuideMode(isIOS ? 'ios' : isInstalled ? 'open-app' : 'browser-hint');
+      setGuideMode(
+        isIOS
+          ? 'ios'
+          : isEmbedded
+          ? 'embedded'
+          : isInstalled
+          ? 'open-app'
+          : 'browser-hint'
+      );
       setShowGuide(true);
       return;
     }
@@ -130,11 +157,21 @@ export function PWAInstallButton({
 
     setStage('idle');
     setProgress(0);
+    if (outcome === 'unavailable') {
+      setGuideMode(isEmbedded ? 'embedded' : 'browser-hint');
+      setShowGuide(true);
+    }
   };
 
   const handleClick = async () => {
     if (isIOS) {
       setGuideMode('ios');
+      setShowGuide(true);
+      return;
+    }
+
+    if (isEmbedded && !isInstallable) {
+      setGuideMode('embedded');
       setShowGuide(true);
       return;
     }
@@ -146,6 +183,16 @@ export function PWAInstallButton({
     }
 
     await runDirectInstall();
+  };
+
+  const handleCopyInstallLink = async () => {
+    try {
+      await navigator.clipboard.writeText(installLaunchUrl);
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 2000);
+    } catch {
+      // ignore clipboard restrictions
+    }
   };
 
   const showOpenAppState = isInstalled && !isInstallable && stage === 'idle';
@@ -179,61 +226,6 @@ export function PWAInstallButton({
     return <Download className="w-4 h-4 shrink-0" />;
   };
 
-  const [showUrlInstallBanner, setShowUrlInstallBanner] = useState(false);
-
-  useEffect(() => {
-    if (variant !== 'header' || typeof window === 'undefined') return;
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('install') === '1' && !isEmbedded && !isStandalone) {
-      setShowUrlInstallBanner(true);
-    }
-  }, [variant, isEmbedded, isStandalone]);
-
-  useEffect(() => {
-    if (isInstalled && showUrlInstallBanner) {
-      setShowUrlInstallBanner(false);
-    }
-  }, [isInstalled, showUrlInstallBanner]);
-
-  // Inside cross-origin preview iframes (where Chromium forbids beforeinstallprompt),
-  // render a 1-click top-level launch link so users go directly to the installable tab without an extra popup step.
-  if (isEmbedded && !isIOS && !isInstallable) {
-    const embeddedHref = `${standaloneUrl}${standaloneUrl.includes('?') ? '&' : '?'}install=1`;
-    if (variant === 'icon') {
-      return (
-        <a
-          href={embeddedHref}
-          target="_blank"
-          rel="noopener noreferrer"
-          title="Install App on Phone or PC"
-          aria-label="Install App"
-          className={`rounded-full border border-[#DCE3DD] bg-white hover:border-[#1D3729] hover:bg-[#1D3729] text-[#1D3729] hover:text-white flex items-center justify-center transition-colors shrink-0 ${className || 'w-10 h-10'}`}
-        >
-          <Download className="w-4 h-4 shrink-0" />
-        </a>
-      );
-    }
-
-    const baseClasses =
-      variant === 'header'
-        ? `inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full bg-[#1D3729] hover:bg-[#14271D] text-white text-[13px] xl:text-[13.5px] font-semibold transition-all whitespace-nowrap shrink-0 shadow-[0_6px_16px_-8px_rgba(29,55,41,0.55)] ${className}`
-        : variant === 'block'
-        ? `w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-[#1D3729] hover:bg-[#14271D] text-white text-[14.5px] font-semibold transition-colors ${className}`
-        : `inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#1D3729] hover:bg-[#14271D] text-white text-[13.5px] font-semibold transition-colors whitespace-nowrap shrink-0 ${className}`;
-
-    return (
-      <a
-        href={embeddedHref}
-        target="_blank"
-        rel="noopener noreferrer"
-        className={baseClasses}
-      >
-        <Download className="w-4 h-4 shrink-0" />
-        <span>{variant === 'block' ? 'Install App (Phone / PC)' : 'Install App'}</span>
-      </a>
-    );
-  }
-
   return (
     <>
       {variant === 'icon' && (
@@ -259,7 +251,7 @@ export function PWAInstallButton({
             <img
               src="/pwa-192x192.png"
               alt="TabaniCare"
-              className="w-10 h-10 rounded-xl bg-white p-0.5 shrink-0 object-contain"
+              className="w-10 h-10 rounded-full shrink-0 object-contain"
             />
             <div className="min-w-0">
               <p className="text-[13.5px] font-bold truncate">Install TabaniCare App</p>
@@ -381,7 +373,7 @@ export function PWAInstallButton({
                 <img
                   src="/pwa-192x192.png"
                   alt="Dr. Saleem Tabani Clinic App Icon"
-                  className="w-12 h-12 rounded-2xl bg-white p-1 shrink-0 object-contain shadow-sm"
+                  className="w-12 h-12 rounded-full shrink-0 object-contain shadow-sm"
                 />
                 <div className="min-w-0">
                   <h2
@@ -406,7 +398,40 @@ export function PWAInstallButton({
             </div>
 
             <div className="p-6 space-y-4">
-              {guideMode === 'ios' ? (
+              {guideMode === 'embedded' ? (
+                <div className="space-y-3">
+                  <p className="text-[13.5px] text-[#4C5C52] leading-relaxed">
+                    Browser security blocks direct app installation inside a preview window. Open this website in its own Chrome/Edge tab to install directly with one click:
+                  </p>
+                  <a
+                    href={installLaunchUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setShowGuide(false)}
+                    className="w-full inline-flex items-center justify-center gap-2 py-3 px-5 rounded-full bg-[#1D3729] hover:bg-[#14271D] text-white text-[14px] font-semibold transition-colors"
+                  >
+                    <ExternalLink className="w-4 h-4 shrink-0" />
+                    <span>Open &amp; Install App</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={handleCopyInstallLink}
+                    className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-full border border-[#DCE3DD] bg-[#F6F8F6] hover:bg-[#EAF1EC] text-[#1D3729] text-[13.5px] font-semibold transition-colors cursor-pointer"
+                  >
+                    {copiedLink ? (
+                      <>
+                        <Check className="w-4 h-4 shrink-0 text-[#1D7A43]" />
+                        <span>Link Copied — Paste in Chrome</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-4 h-4 shrink-0" />
+                        <span>Copy App Link for Chrome</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              ) : guideMode === 'ios' ? (
                 <div className="rounded-2xl border border-[#1D3729]/20 bg-[#F1F6F2] p-4">
                   <div className="flex items-center gap-2 text-[14px] font-bold text-[#0F1813] mb-2">
                     <Smartphone className="w-4 h-4 text-[#1D3729]" />

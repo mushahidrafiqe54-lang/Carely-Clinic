@@ -4,6 +4,7 @@ import { ArrowRight, LogIn, Mail, MapPin, Menu, Phone, ShieldCheck, User as User
 import { BrandMark } from './BrandMark';
 import { PWAInstallButton } from './PWAInstallButton';
 import { OfflineIndicator } from './OfflineIndicator';
+import { ClinicAIAssistant } from './ClinicAIAssistant';
 import { useClinicData } from '../context/ClinicDataContext';
 import type { PageId } from '../types';
 
@@ -23,6 +24,7 @@ const NAV_ITEMS: { id: PageId; label: string }[] = [
   { id: 'clinic', label: 'Clinic' },
   { id: 'reviews', label: 'Reviews' },
   { id: 'blog', label: 'Blog' },
+  { id: 'ai', label: 'Ask AI' },
   { id: 'contact', label: 'Contact' },
 ];
 
@@ -69,7 +71,7 @@ export function Layout({ activePage, authUser, onNavigate, children }: LayoutPro
           {/* Zone 2: Clean single-line navigation links (xl+ so 1024px–1279px never overflows) */}
           <nav
             aria-label="Primary navigation"
-            className="hidden xl:flex items-center gap-3.5"
+            className="hidden xl:flex items-center gap-2.5 2xl:gap-3.5"
           >
             {NAV_ITEMS.map((item) => {
               const isActive = activePage === item.id;
@@ -294,6 +296,11 @@ export function Layout({ activePage, authUser, onNavigate, children }: LayoutPro
                   </button>
                 </li>
                 <li>
+                  <button type="button" onClick={() => handleLink('ai')} className="hover:text-[#1D3729] cursor-pointer">
+                    Ask AI Assistant
+                  </button>
+                </li>
+                <li>
                   <button type="button" onClick={() => handleLink('contact')} className="hover:text-[#1D3729] cursor-pointer">
                     Contact Us
                   </button>
@@ -343,6 +350,7 @@ export function Layout({ activePage, authUser, onNavigate, children }: LayoutPro
           </div>
         </div>
       </footer>
+      <ClinicAIAssistant activePage={activePage} onNavigate={onNavigate} />
       <OfflineIndicator />
     </div>
   );

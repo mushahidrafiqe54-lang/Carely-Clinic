@@ -11,10 +11,12 @@ import { AppointmentPage } from './pages/AppointmentPage';
 import { ClinicPage } from './pages/ClinicPage';
 import { ReviewsPage } from './pages/ReviewsPage';
 import { BlogPage } from './pages/BlogPage';
+import { AskAIPage } from './pages/AskAIPage';
 import { ContactPage } from './pages/ContactPage';
 import { LoginPage } from './pages/LoginPage';
 import { AdminPage } from './pages/AdminPage';
 import { ClinicDataProvider, useClinicData } from './context/ClinicDataContext';
+import { ClinicAIProvider } from './context/ClinicAIContext';
 import { supabase } from './lib/supabase/client';
 import type { PageId } from './types';
 
@@ -195,6 +197,7 @@ function AppContent() {
           <ReviewsPage reviews={reviews.filter((r) => !r.hidden)} onAddReview={addReview} />
         )}
         {activePage === 'blog' && <BlogPage onNavigate={handleNavigate} />}
+        {activePage === 'ai' && <AskAIPage onNavigate={handleNavigate} />}
         {activePage === 'contact' && <ContactPage />}
       </Layout>
     </>
@@ -204,7 +207,9 @@ function AppContent() {
 export default function App() {
   return (
     <ClinicDataProvider>
-      <AppContent />
+      <ClinicAIProvider>
+        <AppContent />
+      </ClinicAIProvider>
     </ClinicDataProvider>
   );
 }

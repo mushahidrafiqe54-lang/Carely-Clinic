@@ -8,6 +8,7 @@ export type PageId =
   | 'clinic'
   | 'reviews'
   | 'blog'
+  | 'ai'
   | 'contact'
   | 'login'
   | 'admin';
