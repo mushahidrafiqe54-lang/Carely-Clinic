@@ -6,7 +6,6 @@ import { AdminDashboard } from '../components/admin/AdminDashboard';
 import { AdminAppointmentsSection } from '../components/admin/AdminAppointmentsSection';
 import { AdminServicesSection } from '../components/admin/AdminServicesSection';
 import { AdminMedicinesSection } from '../components/admin/AdminMedicinesSection';
-import { AdminVideosSection } from '../components/admin/AdminVideosSection';
 import { AdminAboutSection } from '../components/admin/AdminAboutSection';
 import { AdminClinicSection } from '../components/admin/AdminClinicSection';
 import { AdminReviewsSection } from '../components/admin/AdminReviewsSection';
@@ -39,7 +38,6 @@ export function AdminPage({ onNavigate }: AdminPageProps) {
       {activeSection === 'appointments' && <AdminAppointmentsSection />}
       {activeSection === 'services' && <AdminServicesSection />}
       {activeSection === 'medicines' && <AdminMedicinesSection />}
-      {activeSection === 'videos' && <AdminVideosSection />}
       {activeSection === 'about' && <AdminAboutSection />}
       {activeSection === 'clinic' && <AdminClinicSection />}
       {activeSection === 'reviews' && <AdminReviewsSection />}

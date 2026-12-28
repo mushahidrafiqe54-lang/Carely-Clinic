@@ -4,14 +4,59 @@ import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
+import {computeWorkspaceVersion} from './appVersion';
 
 export default defineConfig(() => {
   return {
     plugins: [
       react(),
       tailwindcss(),
+      {
+        name: 'inject-app-version-meta',
+        transformIndexHtml(html: string) {
+          const version = computeWorkspaceVersion(__dirname);
+          const metaTag = `<meta name="app-version" content="${version}" />`;
+          if (html.includes('name="app-version"')) {
+            return html.replace(/<meta\s+name=["']app-version["'][^>]*>/i, metaTag);
+          }
+          return html.replace('</head>', `    ${metaTag}\n  </head>`);
+        },
+      },
+      {
+        name: 'disable-hmr-client-websocket',
+        apply: 'serve',
+        enforce: 'post',
+        transform(code: string, id: string) {
+          if (process.env.DISABLE_HMR !== 'true') {
+            return null;
+          }
+          const cleanId = id.split('?', 1)[0].replace(/\\/g, '/');
+          if (!cleanId.endsWith('/vite/dist/client/client.mjs')) {
+            return null;
+          }
+          const startMarker = 'const transport = normalizeModuleRunnerTransport((() => {';
+          const endMarker = '})());';
+          const startIdx = code.indexOf(startMarker);
+          if (startIdx === -1) {
+            return null;
+          }
+          const endIdx = code.indexOf(endMarker, startIdx);
+          if (endIdx === -1) {
+            return null;
+          }
+          const noopTransport =
+            'const transport = normalizeModuleRunnerTransport({ async connect() {}, async disconnect() {}, send() {} });';
+          return {
+            code:
+              code.slice(0, startIdx) +
+              noopTransport +
+              code.slice(endIdx + endMarker.length),
+            map: null,
+          };
+        },
+      },
       VitePWA({
-        registerType: 'autoUpdate',
+        registerType: 'prompt',
         useCredentials: true,
         includeAssets: [
           'favicon.png',

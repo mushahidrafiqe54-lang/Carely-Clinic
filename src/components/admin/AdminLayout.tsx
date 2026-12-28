@@ -17,7 +17,6 @@ import {
   Star,
   Stethoscope,
   Users,
-  Video,
   X,
 } from 'lucide-react';
 import { useClinicData } from '../../context/ClinicDataContext';
@@ -39,7 +38,6 @@ export const ADMIN_NAV_ITEMS: {
   { id: 'dashboard', label: 'Home (Dashboard)', websitePage: 'home', icon: Home },
   { id: 'services', label: 'Services', websitePage: 'services', icon: Stethoscope },
   { id: 'medicines', label: 'Medicines', websitePage: 'medicines', icon: Pill },
-  { id: 'videos', label: 'Videos', websitePage: 'videos', icon: Video },
   { id: 'about', label: 'About', websitePage: 'about', icon: Users },
   { id: 'clinic', label: 'Clinic', websitePage: 'clinic', icon: Building2 },
   { id: 'reviews', label: 'Reviews', websitePage: 'reviews', icon: Star },
@@ -55,13 +53,12 @@ export function AdminLayout({
   onOpenWebsitePage,
   children,
 }: AdminLayoutProps) {
-  const { adminUser, logoutAdmin, appointments, orders, patientLogins } = useClinicData();
+  const { adminUser, logoutAdmin, appointments, patientLogins } = useClinicData();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
 
   const pendingAppointments = appointments.filter((a) => a.status === 'Pending');
-  const pendingOrders = orders.filter((o) => o.status === 'Order Placed');
-  const totalAlerts = pendingAppointments.length + pendingOrders.length;
+  const totalAlerts = pendingAppointments.length;
 
   const currentItem =
     ADMIN_NAV_ITEMS.find((i) => i.id === activeSection) ?? ADMIN_NAV_ITEMS[0];
@@ -124,8 +121,6 @@ export function AdminLayout({
             const badgeCount =
               item.id === 'appointments'
                 ? pendingAppointments.length
-                : item.id === 'medicines'
-                ? pendingOrders.length
                 : item.id === 'logins'
                 ? patientLogins.length
                 : 0;
@@ -246,7 +241,7 @@ export function AdminLayout({
                     </button>
                   </div>
                   <div className="max-h-64 overflow-y-auto divide-y divide-[#EFF3F0]">
-                    {pendingAppointments.length === 0 && pendingOrders.length === 0 && (
+                    {pendingAppointments.length === 0 && (
                       <p className="p-4 text-[13px] text-[#526158] text-center">
                         No pending requests right now.
                       </p>
@@ -266,24 +261,6 @@ export function AdminLayout({
                         </p>
                         <p className="text-[12px] text-[#526158] tabular-nums">
                           {apt.date} · {apt.time}
-                        </p>
-                      </button>
-                    ))}
-                    {pendingOrders.slice(0, 3).map((ord) => (
-                      <button
-                        key={ord.id}
-                        type="button"
-                        onClick={() => {
-                          setNotifOpen(false);
-                          handleNavClick('medicines');
-                        }}
-                        className="w-full text-left px-4 py-3 hover:bg-[#F6F7F4] cursor-pointer"
-                      >
-                        <p className="text-[13px] font-semibold text-[#0F1813]">
-                          New Order: {ord.productName}
-                        </p>
-                        <p className="text-[12px] text-[#526158]">
-                          {ord.customerName} · Qty {ord.quantity}
                         </p>
                       </button>
                     ))}

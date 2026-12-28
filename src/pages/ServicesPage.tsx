@@ -19,7 +19,6 @@ import {
   Microscope,
   Pill,
   ScanLine,
-  ShoppingBag,
   Smile,
   Sparkles,
   Star,
@@ -28,7 +27,6 @@ import {
 } from 'lucide-react';
 import { useClinicData } from '../context/ClinicDataContext';
 import { SafeImage } from '../components/SafeImage';
-import { OrderMedicineModal } from '../components/OrderMedicineModal';
 import type { PageId, PharmacyProduct } from '../types';
 
 interface ServicesPageProps {
@@ -378,14 +376,12 @@ export function ServicesPage({ onNavigate, launchService }: ServicesPageProps) {
     medicineTablets,
     syrupBottles,
     injections,
-    addOrder,
   } = useClinicData();
   const [activeTab, setActiveTab] = useState<'all' | 'core'>('all');
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [activeViewTile, setActiveViewTile] = useState<ServiceTile | null>(null);
   const [splashTile, setSplashTile] = useState<ServiceTile | null>(null);
   const [switchingCategory, setSwitchingCategory] = useState(false);
-  const [orderProduct, setOrderProduct] = useState<PharmacyProduct | null>(null);
 
   const splashTimerRef = useRef<number | null>(null);
   const switchTimerRef = useRef<number | null>(null);
@@ -783,37 +779,21 @@ export function ServicesPage({ onNavigate, launchService }: ServicesPageProps) {
                     </span>
                   </div>
 
-                  {/* Dual Action Buttons matching video rhythm in clinic green & white */}
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <a
-                      href={buildWhatsAppLink(`${med.name} (${med.kind})`)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-[#E8F0EA] hover:bg-[#D8E5DB] text-[#1D3729] text-[12.5px] font-semibold transition-colors whitespace-nowrap"
-                    >
-                      <MessageCircle className="w-3.5 h-3.5" />
-                      <span>Ask</span>
-                    </a>
-                    <button
-                      type="button"
-                      onClick={() => setOrderProduct(med)}
-                      className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-[#1D3729] hover:bg-[#14271D] text-white text-[12.5px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                      <ShoppingBag className="w-3.5 h-3.5" />
-                      <span>Order Now</span>
-                    </button>
-                  </div>
+                  {/* Ask Pharmacist Action */}
+                  <a
+                    href={buildWhatsAppLink(`${med.name} (${med.kind})`)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-[#E8F0EA] hover:bg-[#D8E5DB] text-[#1D3729] text-[12.5px] font-semibold transition-colors whitespace-nowrap"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    <span>Ask Pharmacist</span>
+                  </a>
                 </div>
               </article>
             ))}
           </div>
         </div>
-
-        <OrderMedicineModal
-          product={orderProduct}
-          onClose={() => setOrderProduct(null)}
-          onOrderPlaced={addOrder}
-        />
       </div>
     );
   }

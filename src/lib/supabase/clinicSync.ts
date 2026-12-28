@@ -92,7 +92,6 @@ export async function fetchPublicWebsiteDataFromSupabase(): Promise<HydratedPubl
       syrupsRes,
       injectionsRes,
       spacesRes,
-      videosRes,
       blogsRes,
       reviewsRes,
     ] = await Promise.all([
@@ -105,7 +104,6 @@ export async function fetchPublicWebsiteDataFromSupabase(): Promise<HydratedPubl
       supabase.from('syrup_bottles').select('*'),
       supabase.from('injections').select('*'),
       supabase.from('clinic_spaces').select('*'),
-      supabase.from('clinic_videos').select('*'),
       supabase.from('blog_articles').select('*'),
       supabase.from('patient_reviews').select('*'),
     ]);
@@ -272,26 +270,6 @@ export async function fetchPublicWebsiteDataFromSupabase(): Promise<HydratedPubl
         image: c.image,
         highlights: Array.isArray(c.highlights) ? c.highlights : [],
         hidden: Boolean(c.hidden),
-      }));
-    }
-
-    if (!videosRes.error && videosRes.data?.length) {
-      result.videos = videosRes.data.map((v) => ({
-        id: v.id,
-        title: v.title,
-        category: v.category,
-        speaker: v.speaker,
-        speakerRole: v.speaker_role,
-        duration: v.duration,
-        durationSec: Number(v.duration_sec ?? 60),
-        description: v.description,
-        thumbnail: v.thumbnail,
-        sourceType: v.source_type,
-        youtubeId: v.youtube_id ?? undefined,
-        localUrl: v.local_url ?? undefined,
-        slides: Array.isArray(v.slides) ? v.slides : undefined,
-        isUserAdded: Boolean(v.is_user_added),
-        hidden: Boolean(v.hidden),
       }));
     }
 

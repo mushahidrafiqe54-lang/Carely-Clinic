@@ -5,7 +5,6 @@ import {
   EyeOff,
   Pill,
   Plus,
-  ShoppingBag,
   Syringe,
   Trash2,
   X,
@@ -15,7 +14,6 @@ import { SafeImage } from '../SafeImage';
 import type {
   InjectionItem,
   MedicineItem,
-  MedicineOrderRecord,
   SyrupBottleItem,
 } from '../../types';
 
@@ -23,20 +21,11 @@ const DEFAULT_TABLET_IMG = '/src/assets/images/tablet_card_pain_fever_1798030604
 const DEFAULT_SYRUP_IMG = '/src/assets/images/syrup_card_amber_pine_1798030606179.jpg';
 const DEFAULT_INJECTION_IMG = '/src/assets/images/injection_card_vitamin_b12_1798030725182.jpg';
 
-const ORDER_BADGE: Record<MedicineOrderRecord['status'], string> = {
-  'Order Placed': 'bg-amber-100 text-amber-800',
-  Confirmed: 'bg-[#EDF3EE] text-[#1D3729]',
-  Ready: 'bg-[#D5E3D8] text-[#1D3729]',
-  Delivered: 'bg-[#1D3729] text-white',
-  Cancelled: 'bg-red-100 text-red-700',
-};
-
 export function AdminMedicinesSection() {
   const {
     medicineTablets,
     syrupBottles,
     injections,
-    orders,
     upsertTablet,
     toggleTabletHidden,
     deleteTablet,
@@ -46,11 +35,9 @@ export function AdminMedicinesSection() {
     upsertInjection,
     toggleInjectionHidden,
     deleteInjection,
-    updateOrderStatus,
-    deleteOrder,
   } = useClinicData();
 
-  const [tab, setTab] = useState<'tablets' | 'syrups' | 'injections' | 'orders'>('tablets');
+  const [tab, setTab] = useState<'tablets' | 'syrups' | 'injections'>('tablets');
   const [addOpen, setAddOpen] = useState(false);
 
   // Add item form
@@ -131,24 +118,22 @@ export function AdminMedicinesSection() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-[24px] font-bold tracking-[-0.02em] text-[#0F1813]">
-            Medicines &amp; Pharmacy Orders
+            Medicines &amp; Pharmacy
           </h1>
           <p className="text-[13.5px] text-[#526158]">
-            Manage Tablets, Syrup Bottles, Injections, and incoming patient orders live.
+            Manage Tablets, Syrup Bottles, and Injections live.
           </p>
         </div>
-        {tab !== 'orders' && (
-          <button
-            type="button"
-            onClick={() => setAddOpen(true)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#1D3729] hover:bg-[#14271D] text-white text-[13.5px] font-semibold cursor-pointer self-start sm:self-auto"
-          >
-            <Plus className="w-4 h-4" />
-            <span>
-              Add {tab === 'tablets' ? 'Tablet' : tab === 'syrups' ? 'Syrup' : 'Injection'}
-            </span>
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => setAddOpen(true)}
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#1D3729] hover:bg-[#14271D] text-white text-[13.5px] font-semibold cursor-pointer self-start sm:self-auto"
+        >
+          <Plus className="w-4 h-4" />
+          <span>
+            Add {tab === 'tablets' ? 'Tablet' : tab === 'syrups' ? 'Syrup' : 'Injection'}
+          </span>
+        </button>
       </div>
 
       {/* Section Tabs */}
@@ -157,7 +142,6 @@ export function AdminMedicinesSection() {
           { id: 'tablets' as const, label: `Tablets (${medicineTablets.length})`, icon: Pill },
           { id: 'syrups' as const, label: `Syrup Bottles (${syrupBottles.length})`, icon: Droplets },
           { id: 'injections' as const, label: `Injections (${injections.length})`, icon: Syringe },
-          { id: 'orders' as const, label: `Patient Orders (${orders.length})`, icon: ShoppingBag },
         ].map(({ id, label, icon: Icon }) => (
           <button
             key={id}
@@ -176,8 +160,7 @@ export function AdminMedicinesSection() {
       </div>
 
       {/* Product Grids */}
-      {tab !== 'orders' && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {(tab === 'tablets'
             ? medicineTablets.map((m) => ({
                 id: m.id,
@@ -261,83 +244,6 @@ export function AdminMedicinesSection() {
             </div>
           ))}
         </div>
-      )}
-
-      {/* Orders Table */}
-      {tab === 'orders' && (
-        <div className="bg-white rounded-2xl border border-[#DCE3DD] overflow-hidden shadow-xs">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-[13.5px]">
-              <thead className="bg-[#EDF3EE] text-[#526158] text-[12px] uppercase">
-                <tr>
-                  <th className="px-5 py-3.5 font-semibold">Order</th>
-                  <th className="px-4 py-3.5 font-semibold">Customer</th>
-                  <th className="px-4 py-3.5 font-semibold">Product</th>
-                  <th className="px-4 py-3.5 font-semibold">Total</th>
-                  <th className="px-4 py-3.5 font-semibold">Status</th>
-                  <th className="px-5 py-3.5 font-semibold text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#EFF3F0]">
-                {orders.map((order) => (
-                  <tr key={order.id} className="hover:bg-[#F6F7F4]">
-                    <td className="px-5 py-3.5 font-semibold tabular-nums">{order.id}</td>
-                    <td className="px-4 py-3.5">
-                      <p className="font-semibold text-[#0F1813]">{order.customerName}</p>
-                      <p className="text-[12px] text-[#526158] tabular-nums">{order.phoneNumber}</p>
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <p className="font-medium">{order.productName}</p>
-                      <p className="text-[12px] text-[#526158]">Qty {order.quantity} · {order.fulfillment}</p>
-                    </td>
-                    <td className="px-4 py-3.5 font-bold text-[#1D3729] tabular-nums">
-                      PKR {order.totalPrice.toLocaleString()}
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <span className={`px-2.5 py-1 rounded-full text-[11.5px] font-semibold ${ORDER_BADGE[order.status]}`}>
-                        {order.status}
-                      </span>
-                    </td>
-                    <td className="px-5 py-3.5 text-right whitespace-nowrap">
-                      <select
-                        value={order.status}
-                        onChange={(e) =>
-                          updateOrderStatus(
-                            order.id,
-                            e.target.value as MedicineOrderRecord['status']
-                          )
-                        }
-                        className="h-8 px-2 rounded-lg border border-[#DCE3DD] text-[12px] mr-2"
-                      >
-                        <option value="Order Placed">Order Placed</option>
-                        <option value="Confirmed">Confirmed</option>
-                        <option value="Ready">Ready</option>
-                        <option value="Delivered">Delivered</option>
-                        <option value="Cancelled">Cancelled</option>
-                      </select>
-                      <button
-                        type="button"
-                        onClick={() => deleteOrder(order.id)}
-                        className="p-1.5 rounded-lg text-red-600 hover:bg-red-50 cursor-pointer"
-                        aria-label="Delete order"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-                {orders.length === 0 && (
-                  <tr>
-                    <td colSpan={6} className="px-5 py-10 text-center text-[#526158]">
-                      No medicine orders placed yet. Orders placed from the Medicines page appear here live.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
 
       {/* Add Medicine Modal */}
       {addOpen && (

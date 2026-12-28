@@ -5,6 +5,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
+import { computeWorkspaceVersion, readDistBuildVersion } from './appVersion';
 
 if (process.env.DISABLE_HMR === undefined) {
   process.env.DISABLE_HMR = 'true';
@@ -164,9 +165,15 @@ async function startServer() {
       }
     };
 
+    const keepAliveTimer = setInterval(() => {
+      if (!closed && !res.writableEnded) {
+        res.write(': keepalive\n\n');
+      }
+    }, 10000);
+
     try {
       const stream = await ai.interactions.create({
-        model: 'gemini-helium',
+        model: 'gemini-3.5-flash-lite',
         input: inputPrompt,
         system_instruction: systemInstruction,
         generation_config: { thinking_level: 'minimal' },
@@ -199,25 +206,66 @@ async function startServer() {
       const mapped = mapGeminiErrorMessage(err);
       writeEvent({ type: 'error', message: mapped.message });
     } finally {
+      clearInterval(keepAliveTimer);
       if (!closed) {
         res.end();
       }
     }
   });
 
+  let viteServer: Awaited<ReturnType<typeof import('vite')['createServer']>> | null = null;
+  let lastInvalidatedDevVersion = computeWorkspaceVersion(__dirname);
+
+  app.get('/api/app-version', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+
+    if (process.env.NODE_ENV === 'production') {
+      const distDir = path.resolve(__dirname, 'dist');
+      res.json({ version: readDistBuildVersion(distDir) });
+      return;
+    }
+
+    const version = computeWorkspaceVersion(__dirname);
+    if (viteServer && version !== lastInvalidatedDevVersion) {
+      viteServer.moduleGraph.invalidateAll();
+      lastInvalidatedDevVersion = version;
+    }
+    res.json({ version });
+  });
+
+  app.post('/api/app-prepare-update', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (viteServer) {
+      viteServer.moduleGraph.invalidateAll();
+      lastInvalidatedDevVersion = computeWorkspaceVersion(__dirname);
+    }
+    res.json({ ok: true });
+  });
+
   if (process.env.NODE_ENV === 'production') {
     const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
+    app.use(
+      express.static(distDir, {
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('index.html') || filePath.endsWith('sw.js') || filePath.endsWith('manifest.webmanifest')) {
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+          }
+        },
+      })
+    );
     app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
       res.sendFile(path.join(distDir, 'index.html'));
     });
   } else {
     const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true, hmr: false },
+    viteServer = await createViteServer({
+      server: { middlewareMode: true, hmr: false, ws: false },
       appType: 'spa',
     });
-    app.use(vite.middlewares);
+    app.use(viteServer.middlewares);
   }
 
   const port = Number(process.env.PORT) || 3000;

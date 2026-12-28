@@ -3,6 +3,8 @@ import type { User } from '@supabase/supabase-js';
 import { ArrowRight, LogIn, Mail, MapPin, Menu, Phone, ShieldCheck, User as UserIcon, X } from 'lucide-react';
 import { BrandMark } from './BrandMark';
 import { PWAInstallButton } from './PWAInstallButton';
+import { AppUpdateButton } from './AppUpdateButton';
+import { AppUpdateModal } from './AppUpdateModal';
 import { OfflineIndicator } from './OfflineIndicator';
 import { ClinicAIAssistant } from './ClinicAIAssistant';
 import { useClinicData } from '../context/ClinicDataContext';
@@ -19,7 +21,6 @@ const NAV_ITEMS: { id: PageId; label: string }[] = [
   { id: 'home', label: 'Home' },
   { id: 'services', label: 'Services' },
   { id: 'medicines', label: 'Medicines' },
-  { id: 'videos', label: 'Videos' },
   { id: 'about', label: 'About' },
   { id: 'clinic', label: 'Clinic' },
   { id: 'reviews', label: 'Reviews' },
@@ -54,7 +55,7 @@ export function Layout({ activePage, authUser, onNavigate, children }: LayoutPro
             : 'bg-[#F6F7F4]/90 backdrop-blur-sm border-b border-transparent'
         }`}
       >
-        <div className="max-w-[1320px] mx-auto px-4 sm:px-6 xl:px-8 h-16 sm:h-20 flex items-center justify-between gap-2 sm:gap-4 xl:gap-6">
+        <div className="max-w-[1400px] mx-auto px-4 sm:px-6 xl:px-8 h-16 sm:h-20 flex items-center justify-between gap-2 sm:gap-4 xl:gap-6">
           {/* Zone 1: Brand logo & wordmark */}
           <button
             type="button"
@@ -62,16 +63,16 @@ export function Layout({ activePage, authUser, onNavigate, children }: LayoutPro
             className="flex items-center gap-2 sm:gap-2.5 cursor-pointer whitespace-nowrap shrink-0 min-w-0 group"
             aria-label="Dr. Saleem Tabani Clinic Home"
           >
-            <BrandMark className="w-9 h-9 sm:w-11 sm:h-11 xl:w-12 xl:h-12 transition-transform duration-200 group-hover:scale-105 shrink-0" />
-            <span className="text-[15px] min-[400px]:text-[16px] sm:text-[18px] xl:text-[19px] font-bold tracking-[-0.025em] text-[#0F1813] truncate max-w-[128px] min-[400px]:max-w-[160px] sm:max-w-none">
+            <BrandMark className="w-9 h-9 sm:w-11 sm:h-11 xl:w-11 xl:h-11 transition-transform duration-200 group-hover:scale-105 shrink-0" />
+            <span className="text-[15px] min-[400px]:text-[16px] sm:text-[18px] xl:text-[18px] font-bold tracking-[-0.025em] text-[#0F1813] truncate max-w-[128px] min-[400px]:max-w-[160px] sm:max-w-none">
               Dr. Saleem Tabani
             </span>
           </button>
 
-          {/* Zone 2: Clean single-line navigation links (xl+ so 1024px–1279px never overflows) */}
+          {/* Zone 2: Spacious single-line navigation with active pill */}
           <nav
             aria-label="Primary navigation"
-            className="hidden xl:flex items-center gap-2.5 2xl:gap-3.5"
+            className="hidden xl:flex items-center gap-2 min-[1360px]:gap-3 2xl:gap-4"
           >
             {NAV_ITEMS.map((item) => {
               const isActive = activePage === item.id;
@@ -80,26 +81,20 @@ export function Layout({ activePage, authUser, onNavigate, children }: LayoutPro
                   key={item.id}
                   type="button"
                   onClick={() => handleLink(item.id)}
-                  className={`relative py-2 text-[13px] whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  className={`py-1.5 rounded-full text-[13.5px] whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer ${
                     isActive
-                      ? 'font-semibold text-[#0F1813]'
-                      : 'font-medium text-[#526158] hover:text-[#1D3729]'
+                      ? 'px-4 bg-[#1D3729] text-white font-semibold shadow-[0_6px_18px_-4px_rgba(29,55,41,0.45)]'
+                      : 'px-2.5 min-[1360px]:px-3.5 font-medium text-[#3B4A41] hover:text-[#1D3729] hover:bg-[#E7EFE9]'
                   }`}
                 >
                   {item.label}
-                  {isActive && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute left-1/2 -translate-x-1/2 -bottom-0.5 w-1.5 h-1.5 rounded-full bg-[#1D3729]"
-                    />
-                  )}
                 </button>
               );
             })}
           </nav>
 
-          {/* Zone 3: Login + Install App + Book Visit Buttons (xl+) */}
-          <div className="hidden xl:flex items-center gap-2 shrink-0">
+          {/* Zone 3: Login + Book Visit Buttons (xl+) */}
+          <div className="hidden xl:flex items-center gap-2.5 shrink-0">
             <button
               type="button"
               onClick={() => handleLink('login')}
@@ -108,7 +103,6 @@ export function Layout({ activePage, authUser, onNavigate, children }: LayoutPro
               {authUser ? <UserIcon className="w-4 h-4" /> : <LogIn className="w-4 h-4" />}
               <span>{authUser ? 'Account' : 'Login'}</span>
             </button>
-            <PWAInstallButton variant="icon" enableLaunchBanner className="w-10 h-10" />
             <button
               type="button"
               onClick={() => handleLink('appointments')}
@@ -129,7 +123,6 @@ export function Layout({ activePage, authUser, onNavigate, children }: LayoutPro
               {authUser ? <UserIcon className="w-3.5 h-3.5" /> : <LogIn className="w-3.5 h-3.5" />}
               <span>{authUser ? 'Account' : 'Login'}</span>
             </button>
-            <PWAInstallButton variant="icon" className="w-9 h-9 sm:w-10 sm:h-10" />
             <button
               type="button"
               onClick={() => handleLink('appointments')}
@@ -173,6 +166,7 @@ export function Layout({ activePage, authUser, onNavigate, children }: LayoutPro
               })}
             </nav>
             <div className="mt-4 pt-3 border-t border-[#DCE3DD] flex flex-col sm:flex-row gap-2.5">
+              <AppUpdateButton variant="block" className="sm:flex-1" />
               <PWAInstallButton variant="block" className="sm:flex-1" />
               <button
                 type="button"
@@ -219,7 +213,10 @@ export function Layout({ activePage, authUser, onNavigate, children }: LayoutPro
               <p className="font-script text-[26px] text-[#7D9786] leading-none mb-5">
                 Healthier, happier you
               </p>
-              <PWAInstallButton variant="pill" />
+              <div className="flex flex-wrap items-center gap-2.5">
+                <PWAInstallButton variant="pill" enableLaunchBanner />
+                <AppUpdateButton variant="pill" />
+              </div>
             </div>
 
             <div className="lg:col-span-2">
@@ -278,11 +275,6 @@ export function Layout({ activePage, authUser, onNavigate, children }: LayoutPro
                 <li>
                   <button type="button" onClick={() => handleLink('medicines')} className="hover:text-[#1D3729] cursor-pointer text-left">
                     Medicines, Syrups &amp; Injections
-                  </button>
-                </li>
-                <li>
-                  <button type="button" onClick={() => handleLink('videos')} className="hover:text-[#1D3729] cursor-pointer">
-                    Clinic Videos
                   </button>
                 </li>
                 <li>
@@ -351,6 +343,7 @@ export function Layout({ activePage, authUser, onNavigate, children }: LayoutPro
         </div>
       </footer>
       <ClinicAIAssistant activePage={activePage} onNavigate={onNavigate} />
+      <AppUpdateModal />
       <OfflineIndicator />
     </div>
   );

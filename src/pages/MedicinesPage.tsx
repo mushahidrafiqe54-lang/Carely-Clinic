@@ -7,11 +7,8 @@ import {
   Pill,
   ShieldAlert,
   ShieldCheck,
-  ShoppingBag,
   Syringe,
   ThermometerSnowflake,
-  Trash2,
-  X,
 } from 'lucide-react';
 import {
   PHARMACY_INJECTIONS_IMAGE,
@@ -20,16 +17,10 @@ import {
 } from '../data/clinicData';
 import { useClinicData } from '../context/ClinicDataContext';
 import { SafeImage } from '../components/SafeImage';
-import {
-  OrderMedicineModal,
-  formatPricePkr,
-} from '../components/OrderMedicineModal';
 import type {
   InjectionItem,
   MedicineItem,
-  MedicineOrderRecord,
   PageId,
-  PharmacyProduct,
 } from '../types';
 
 interface MedicinesPageProps {
@@ -61,9 +52,6 @@ export function MedicinesPage({ onNavigate }: MedicinesPageProps) {
     medicineTablets,
     syrupBottles,
     injections,
-    orders,
-    addOrder,
-    deleteOrder,
   } = useClinicData();
   const MEDICINE_TABLETS = medicineTablets.filter((m) => !m.hidden);
   const SYRUP_BOTTLES = syrupBottles.filter((s) => !s.hidden);
@@ -71,8 +59,6 @@ export function MedicinesPage({ onNavigate }: MedicinesPageProps) {
 
   const [tabletCategory, setTabletCategory] = useState<'All' | MedicineItem['category']>('All');
   const [injectionCategory, setInjectionCategory] = useState<'All' | InjectionItem['category']>('All');
-  const [orderProduct, setOrderProduct] = useState<PharmacyProduct | null>(null);
-  const [showOrdersDrawer, setShowOrdersDrawer] = useState(false);
 
   const filteredTablets =
     tabletCategory === 'All'
@@ -92,14 +78,6 @@ export function MedicinesPage({ onNavigate }: MedicinesPageProps) {
   const scrollToSection = (id: string) => {
     const el = document.getElementById(id);
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
-
-  const handleOrderPlaced = (newOrder: MedicineOrderRecord) => {
-    addOrder(newOrder);
-  };
-
-  const handleRemoveOrder = (id: string) => {
-    deleteOrder(id);
   };
 
   return (
@@ -149,17 +127,6 @@ export function MedicinesPage({ onNavigate }: MedicinesPageProps) {
                 <span>Injections ({INJECTIONS.length})</span>
               </button>
             </div>
-
-            {orders.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setShowOrdersDrawer(true)}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-white border border-[#D4E0D7] text-[#1D3729] hover:bg-[#1D3729] hover:text-white text-[13.5px] font-semibold transition-colors cursor-pointer whitespace-nowrap shadow-sm"
-              >
-                <ShoppingBag className="w-4 h-4" />
-                <span>My Orders ({orders.length})</span>
-              </button>
-            )}
           </div>
         </div>
       </div>
@@ -256,36 +223,15 @@ export function MedicinesPage({ onNavigate }: MedicinesPageProps) {
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setOrderProduct({
-                          id: item.id,
-                          name: item.name,
-                          kind: 'Tablet',
-                          subtitle: `${item.strength} · ${item.packSize}`,
-                          price: item.price,
-                          image: item.image,
-                          prescription: item.prescription,
-                        })
-                      }
-                      className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 rounded-full bg-[#1D3729] hover:bg-[#14271D] text-white text-[13.5px] font-semibold transition-colors cursor-pointer"
-                    >
-                      <ShoppingBag className="w-4 h-4" />
-                      <span>Order Now</span>
-                    </button>
-                    <a
-                      href={buildWhatsAppLink(`${item.name} (${item.strength})`)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      title="Ask Pharmacist on WhatsApp"
-                      aria-label={`Ask Pharmacist about ${item.name} on WhatsApp`}
-                      className="w-10 h-10 rounded-full bg-[#F0F5F1] hover:bg-[#E0EAE2] text-[#1D3729] flex items-center justify-center transition-colors shrink-0"
-                    >
-                      <MessageCircle className="w-4 h-4" />
-                    </a>
-                  </div>
+                  <a
+                    href={buildWhatsAppLink(`${item.name} (${item.strength})`)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-full bg-[#EDF3EE] hover:bg-[#E0EAE2] text-[#1D3729] text-[13.5px] font-semibold transition-colors"
+                  >
+                    <MessageCircle className="w-4 h-4" />
+                    <span>Ask Pharmacist</span>
+                  </a>
                 </div>
               </article>
             ))}
@@ -380,36 +326,15 @@ export function MedicinesPage({ onNavigate }: MedicinesPageProps) {
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setOrderProduct({
-                          id: syrup.id,
-                          name: syrup.name,
-                          kind: 'Syrup',
-                          subtitle: `${syrup.volume} · ${syrup.flavor} flavor`,
-                          price: syrup.price,
-                          image: syrup.image,
-                          prescription: syrup.prescription,
-                        })
-                      }
-                      className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 rounded-full bg-[#1D3729] hover:bg-[#14271D] text-white text-[13.5px] font-semibold transition-colors cursor-pointer"
-                    >
-                      <ShoppingBag className="w-4 h-4" />
-                      <span>Order Now</span>
-                    </button>
-                    <a
-                      href={buildWhatsAppLink(`${syrup.name} (${syrup.volume})`)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      title="Ask Pharmacist on WhatsApp"
-                      aria-label={`Ask Pharmacist about ${syrup.name} on WhatsApp`}
-                      className="w-10 h-10 rounded-full bg-[#E3ECE5] hover:bg-[#D5E2D7] text-[#1D3729] flex items-center justify-center transition-colors shrink-0"
-                    >
-                      <MessageCircle className="w-4 h-4" />
-                    </a>
-                  </div>
+                  <a
+                    href={buildWhatsAppLink(`${syrup.name} (${syrup.volume})`)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-full bg-[#E3ECE5] hover:bg-[#D5E2D7] text-[#1D3729] text-[13.5px] font-semibold transition-colors"
+                  >
+                    <MessageCircle className="w-4 h-4" />
+                    <span>Ask Pharmacist</span>
+                  </a>
                 </div>
               </article>
             ))}
@@ -522,36 +447,15 @@ export function MedicinesPage({ onNavigate }: MedicinesPageProps) {
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setOrderProduct({
-                          id: inj.id,
-                          name: inj.name,
-                          kind: 'Injection',
-                          subtitle: `${inj.route} · ${inj.packSize}`,
-                          price: inj.price,
-                          image: inj.image,
-                          prescription: inj.prescription,
-                        })
-                      }
-                      className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 rounded-full bg-[#1D3729] hover:bg-[#14271D] text-white text-[13.5px] font-semibold transition-colors cursor-pointer"
-                    >
-                      <ShoppingBag className="w-4 h-4" />
-                      <span>Order Now</span>
-                    </button>
-                    <a
-                      href={buildWhatsAppLink(`${inj.name} (${inj.route})`)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      title="Ask Pharmacist on WhatsApp"
-                      aria-label={`Ask Pharmacist about ${inj.name} on WhatsApp`}
-                      className="w-10 h-10 rounded-full bg-[#F0F5F1] hover:bg-[#E0EAE2] text-[#1D3729] flex items-center justify-center transition-colors shrink-0"
-                    >
-                      <MessageCircle className="w-4 h-4" />
-                    </a>
-                  </div>
+                  <a
+                    href={buildWhatsAppLink(`${inj.name} (${inj.route})`)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-full bg-[#EDF3EE] hover:bg-[#E0EAE2] text-[#1D3729] text-[13.5px] font-semibold transition-colors"
+                  >
+                    <MessageCircle className="w-4 h-4" />
+                    <span>Ask Pharmacist</span>
+                  </a>
                 </div>
               </article>
             ))}
@@ -580,96 +484,6 @@ export function MedicinesPage({ onNavigate }: MedicinesPageProps) {
           </button>
         </div>
       </div>
-
-      {/* Order Modal */}
-      <OrderMedicineModal
-        product={orderProduct}
-        onClose={() => setOrderProduct(null)}
-        onOrderPlaced={handleOrderPlaced}
-      />
-
-      {/* Saved Orders Modal */}
-      {showOrdersDrawer && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F1813]/65 backdrop-blur-sm p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label="My medicine orders"
-          onClick={() => setShowOrdersDrawer(false)}
-        >
-          <div
-            className="bg-white rounded-[30px] max-w-lg w-full max-h-[85vh] overflow-y-auto shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="bg-[#1D3729] text-white px-6 py-5 flex items-center justify-between sticky top-0 z-10">
-              <div className="flex items-center gap-2.5">
-                <ShoppingBag className="w-5 h-5" />
-                <h2 className="text-[18px] font-bold">My Orders ({orders.length})</h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowOrdersDrawer(false)}
-                className="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer"
-                aria-label="Close orders list"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-6 space-y-3.5">
-              {orders.length === 0 ? (
-                <p className="text-center text-[14px] text-[#6F7D74] py-8">
-                  You have no saved medicine orders yet.
-                </p>
-              ) : (
-                orders.map((order) => (
-                  <div
-                    key={order.id}
-                    className="rounded-2xl border border-[#DCE3DD] bg-[#F7FAF8] p-4 flex items-center gap-4"
-                  >
-                    <div className="w-14 h-14 rounded-xl overflow-hidden bg-[#E3ECE5] shrink-0">
-                      <SafeImage
-                        src={order.productImage}
-                        alt={order.productName}
-                        className="w-full h-full object-cover"
-                        fallbackTitle={order.productName}
-                      />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-[11.5px] font-semibold text-[#6F8877] tabular-nums">
-                        {order.id} ·{' '}
-                        {Number.isNaN(Date.parse(order.createdAt))
-                          ? order.createdAt
-                          : new Date(order.createdAt).toLocaleDateString('en-US', {
-                              month: 'short',
-                              day: 'numeric',
-                              year: 'numeric',
-                            })}
-                      </p>
-                      <p className="text-[14.5px] font-bold text-[#0F1813] truncate">
-                        {order.productName}
-                      </p>
-                      <p className="text-[12.5px] text-[#526158] tabular-nums">
-                        Qty {order.quantity} · {order.fulfillment} ·{' '}
-                        <span className="font-bold text-[#1D3729]">
-                          {formatPricePkr(order.totalPrice)}
-                        </span>
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveOrder(order.id)}
-                      className="w-8 h-8 rounded-full bg-white border border-[#DCE3DD] hover:bg-[#FDF1F1] hover:border-[#EFCACA] text-[#6F7D74] hover:text-[#9E2A2B] flex items-center justify-center cursor-pointer shrink-0"
-                      aria-label={`Remove order ${order.id}`}
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

@@ -427,7 +427,7 @@ export function LoginPage({ user, onUserChange, onNavigate }: LoginPageProps) {
                   <p className="text-[14px] text-[#526158] mt-1">
                     {mode === 'signin'
                       ? 'Sign in to your Dr. Saleem Tabani Clinic account'
-                      : 'Register to manage your clinic visits and orders'}
+                      : 'Register to manage your clinic visits'}
                   </p>
                 </div>
 

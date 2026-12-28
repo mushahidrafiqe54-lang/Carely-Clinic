@@ -8,7 +8,6 @@ import {
   Headphones,
   HeartPulse,
   Microscope,
-  Play,
   Send,
   ShieldCheck,
   Stethoscope,
@@ -27,7 +26,6 @@ import {
 import { useClinicData } from '../context/ClinicDataContext';
 import { useClinicAI } from '../context/ClinicAIContext';
 import { SafeImage } from '../components/SafeImage';
-import { VideoSection } from '../components/VideoSection';
 import type { PageId, PatientReview } from '../types';
 
 interface HomePageProps {
@@ -102,17 +100,6 @@ export function HomePage({ reviews, onNavigate }: HomePageProps) {
                 >
                   <span>Book an Appointment</span>
                   <ArrowRight className="w-4 h-4" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => onNavigate('videos')}
-                  className="w-full sm:w-auto inline-flex items-center justify-center sm:justify-start gap-3 pl-2.5 pr-6 py-2 rounded-full bg-white/75 hover:bg-white border border-[#DCE3DD] text-[#0F1813] text-[14.5px] font-semibold transition-all duration-200 cursor-pointer whitespace-nowrap"
-                >
-                  <span className="w-9 h-9 rounded-full bg-[#E3ECE5] flex items-center justify-center text-[#1D3729] shrink-0">
-                    <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
-                  </span>
-                  <span>Watch Our Video</span>
                 </button>
               </div>
 
@@ -460,11 +447,6 @@ export function HomePage({ reviews, onNavigate }: HomePageProps) {
             })}
           </div>
         </div>
-      </section>
-
-      {/* ===== CLINIC VIDEOS SECTION ===== */}
-      <section id="clinic-videos" className="py-16 lg:py-24 border-t border-[#DCE3DD] bg-[#FBFDF9]">
-        <VideoSection mode="preview" onViewAll={() => onNavigate('videos')} />
       </section>
 
       {/* ===== PATIENT REVIEWS PREVIEW ===== */}

@@ -7,7 +7,6 @@ import {
   FilePlus2,
   ImagePlus,
   Pill,
-  Plus,
   RotateCcw,
   Save,
   Stethoscope,
@@ -30,12 +29,10 @@ const STATUS_BADGE: Record<string, string> = {
 export function AdminDashboard({ onNavigateSection }: AdminDashboardProps) {
   const {
     appointments,
-    orders,
     services,
     medicineTablets,
     syrupBottles,
     injections,
-    videos,
     doctors,
     nurses,
     medicalStaff,
@@ -134,12 +131,12 @@ export function AdminDashboard({ onNavigateSection }: AdminDashboardProps) {
 
         <div className="bg-white rounded-2xl border border-[#DCE3DD] p-5 flex items-center gap-4 shadow-xs">
           <span className="w-12 h-12 rounded-full bg-[#8FA897] text-[#1D3729] flex items-center justify-center shrink-0">
-            <Users className="w-5 h-5" />
+            <Pill className="w-5 h-5" />
           </span>
           <div>
-            <p className="text-[12.5px] font-medium text-[#526158]">Medicine Orders</p>
+            <p className="text-[12.5px] font-medium text-[#526158]">Pharmacy Items</p>
             <p className="text-[26px] font-bold text-[#0F1813] leading-tight tabular-nums">
-              {orders.length}
+              {totalMedicines}
             </p>
           </div>
         </div>
@@ -228,7 +225,6 @@ export function AdminDashboard({ onNavigateSection }: AdminDashboardProps) {
               { label: 'Manage Medicines', icon: Pill, target: 'medicines' as AdminSectionId },
               { label: 'Add Blog Post', icon: FilePlus2, target: 'blog' as AdminSectionId },
               { label: 'Update Clinic & Gallery', icon: ImagePlus, target: 'clinic' as AdminSectionId },
-              { label: 'Manage Videos', icon: Plus, target: 'videos' as AdminSectionId },
               { label: 'View Patient Logins', icon: Users, target: 'logins' as AdminSectionId },
             ].map(({ label, icon: Icon, target }) => (
               <button
@@ -265,14 +261,12 @@ export function AdminDashboard({ onNavigateSection }: AdminDashboardProps) {
           {[
             { label: 'Services', count: `${services.length} items`, target: 'services' as AdminSectionId },
             { label: 'Medicines', count: `${totalMedicines} items`, target: 'medicines' as AdminSectionId },
-            { label: 'Videos', count: `${videos.length} videos`, target: 'videos' as AdminSectionId },
             { label: 'About Team', count: `${doctors.length + nurses.length + medicalStaff.length} staff`, target: 'about' as AdminSectionId },
             { label: 'Clinic Spaces', count: `${clinicSpaces.length} rooms`, target: 'clinic' as AdminSectionId },
             { label: 'Reviews', count: `${reviews.length} reviews`, target: 'reviews' as AdminSectionId },
             { label: 'Blog Articles', count: `${blogArticles.length} posts`, target: 'blog' as AdminSectionId },
             { label: 'Appointments', count: `${appointments.length} total`, target: 'appointments' as AdminSectionId },
             { label: 'Contact Info', count: 'Live synced', target: 'contact' as AdminSectionId },
-            { label: 'Medicine Orders', count: `${orders.length} orders`, target: 'medicines' as AdminSectionId },
             { label: 'Patient Logins', count: `${patientLogins.length} emails`, target: 'logins' as AdminSectionId },
           ].map((item) => (
             <button
