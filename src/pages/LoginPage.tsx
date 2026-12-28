@@ -13,7 +13,7 @@ import {
   LogOut,
   Mail,
   Phone,
-  Pill,
+  Stethoscope,
   User as UserIcon,
   UserPlus,
 } from 'lucide-react';
@@ -320,7 +320,7 @@ export function LoginPage({ user, onUserChange, onNavigate }: LoginPageProps) {
             <div className="min-[400px]:col-span-6 relative flex items-end justify-center min-[400px]:justify-start">
               <div className="w-full aspect-[4/4.2] max-h-[160px] sm:max-h-[220px] flex items-end justify-center">
                 <SafeImage
-                  src="/assets/aistudio/Distinguished_Man_in_Navy_Waistcoat_031aea52.png"
+                  src="/assets/aistudio/Confident_Doctor_Portrait_Cutout_51da681c.png"
                   alt="Dr. Saleem Tabani"
                   className="w-full h-full object-contain object-bottom drop-shadow-[0_18px_32px_rgba(0,0,0,0.35)]"
                   fallbackTitle="Dr. Saleem Tabani"
@@ -380,12 +380,12 @@ export function LoginPage({ user, onUserChange, onNavigate }: LoginPageProps) {
 
                   <button
                     type="button"
-                    onClick={() => onNavigate('medicines')}
+                    onClick={() => onNavigate('services')}
                     className="w-full h-12 px-4 rounded-xl bg-[#EDF3EE] hover:bg-[#E3ECE5] text-[#1D3729] text-[13.5px] sm:text-[14.5px] font-semibold inline-flex items-center justify-between transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <span className="inline-flex items-center gap-2.5">
-                      <Pill className="w-4 h-4 shrink-0" />
-                      <span>Browse Medicines</span>
+                      <Stethoscope className="w-4 h-4 shrink-0" />
+                      <span>Explore Medical Services</span>
                     </span>
                     <ArrowRight className="w-4 h-4 shrink-0" />
                   </button>

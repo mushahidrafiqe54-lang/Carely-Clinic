@@ -27,6 +27,32 @@
     background-color: var(--color-alabaster);
     color: var(--color-ink);
     overflow-x: clip;
+    caret-color: transparent;
+    -webkit-user-select: none;
+    user-select: none;
+    cursor: default;
+  }
+
+  input,
+  textarea,
+  select,
+  [contenteditable="true"],
+  [contenteditable=""] {
+    caret-color: auto;
+    -webkit-user-select: text;
+    user-select: text;
+    cursor: text;
+  }
+
+  select {
+    cursor: pointer;
+  }
+
+  button,
+  a,
+  [role="button"] {
+    caret-color: transparent;
+    cursor: pointer;
   }
 
   button,

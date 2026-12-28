@@ -6,10 +6,10 @@ import {
   CalendarCheck,
   Check,
   Copy,
-  Pill,
   RotateCcw,
   Send,
   Square,
+  Stethoscope,
   User,
 } from 'lucide-react';
 import { useClinicAI } from '../context/ClinicAIContext';
@@ -26,8 +26,8 @@ const STARTER_TOPICS = [
     question: "What are Dr. Saleem Tabani Clinic's timings, address, and consultation fee?",
   },
   {
-    title: 'Medicines & Syrups',
-    question: 'Which tablets, syrups, and injections are available at the clinic pharmacy?',
+    title: 'Clinic Services',
+    question: 'Which medical services and checkups are available at Dr. Saleem Tabani Clinic?',
   },
   {
     title: 'Health Guidance',
@@ -277,15 +277,15 @@ export function AskAIPage({ onNavigate }: AskAIPageProps) {
 
         {/* Helpful Quick Clinic Links */}
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3 text-[13.5px] text-[#526158]">
-          <span>Need to order medicines or schedule an in-clinic checkup?</span>
+          <span>Need to explore clinic services or schedule an in-clinic checkup?</span>
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
-              onClick={() => onNavigate('medicines')}
+              onClick={() => onNavigate('services')}
               className="inline-flex items-center gap-1.5 font-semibold text-[#1D3729] hover:underline cursor-pointer"
             >
-              <Pill className="w-4 h-4" />
-              <span>Browse Medicines</span>
+              <Stethoscope className="w-4 h-4" />
+              <span>Browse Services</span>
             </button>
             <span aria-hidden="true">·</span>
             <button

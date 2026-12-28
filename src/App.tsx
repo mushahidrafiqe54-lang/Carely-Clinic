@@ -5,7 +5,6 @@ import { IntroSplash } from './components/IntroSplash';
 import { HomePage } from './pages/HomePage';
 import { AboutDoctorPage } from './pages/AboutDoctorPage';
 import { ServicesPage } from './pages/ServicesPage';
-import { MedicinesPage } from './pages/MedicinesPage';
 import { AppointmentPage } from './pages/AppointmentPage';
 import { ClinicPage } from './pages/ClinicPage';
 import { ReviewsPage } from './pages/ReviewsPage';
@@ -24,7 +23,6 @@ const VALID_PAGES: PageId[] = [
   'home',
   'about',
   'services',
-  'medicines',
   'appointments',
   'clinic',
   'reviews',
@@ -180,7 +178,6 @@ function AppContent() {
         {activePage === 'services' && (
           <ServicesPage onNavigate={handleNavigate} launchService={launchService} />
         )}
-        {activePage === 'medicines' && <MedicinesPage onNavigate={handleNavigate} />}
         {activePage === 'appointments' && (
           <AppointmentPage
             preselectedDoctorId={preselectedDoctorId}

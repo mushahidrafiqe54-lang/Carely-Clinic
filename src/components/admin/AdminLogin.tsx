@@ -63,7 +63,7 @@ export function AdminLogin({ onBackToSite }: AdminLoginProps) {
             <div className="min-[420px]:col-span-7 relative flex items-end justify-center min-[420px]:justify-start">
               <div className="w-full aspect-[4/4.6] max-h-[180px] sm:max-h-[360px] flex items-end justify-center">
                 <SafeImage
-                  src="/assets/aistudio/Distinguished_Man_in_Navy_Waistcoat_031aea52.png"
+                  src="/assets/aistudio/Confident_Doctor_Portrait_Cutout_51da681c.png"
                   alt="Dr. Saleem Tabani"
                   className="w-full h-full object-contain object-bottom drop-shadow-[0_18px_32px_rgba(0,0,0,0.35)]"
                   fallbackTitle="Dr. Saleem Tabani"

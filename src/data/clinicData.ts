@@ -61,7 +61,7 @@ export const DOCTORS: Doctor[] = [
       'Dr. Saleem Tabani founded his clinic with a simple conviction: good medicine begins with unhurried listening. Over fourteen years in tertiary hospitals and outpatient care, he has helped thousands of families prevent heart disease, manage chronic conditions calmly, and understand every step of their treatment.',
     philosophy:
       'Patients deserve plain answers, warm rooms, and a care plan built around their real life — never rushed ten-minute checklists.',
-    image: '/assets/aistudio/Distinguished_Man_in_Navy_Waistcoat_031aea52.png',
+    image: '/assets/aistudio/Confident_Doctor_Portrait_Cutout_51da681c.png',
     availability: 'Mon – Sat · 09:30 AM – 05:00 PM',
     fee: 'PKR 3,000',
     initials: 'ST',

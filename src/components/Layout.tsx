@@ -20,7 +20,6 @@ interface LayoutProps {
 const NAV_ITEMS: { id: PageId; label: string }[] = [
   { id: 'home', label: 'Home' },
   { id: 'services', label: 'Services' },
-  { id: 'medicines', label: 'Medicines' },
   { id: 'about', label: 'About' },
   { id: 'clinic', label: 'Clinic' },
   { id: 'reviews', label: 'Reviews' },
@@ -270,11 +269,6 @@ export function Layout({ activePage, authUser, onNavigate, children }: LayoutPro
                 <li>
                   <button type="button" onClick={() => handleLink('appointments')} className="hover:text-[#1D3729] cursor-pointer">
                     Book Appointment
-                  </button>
-                </li>
-                <li>
-                  <button type="button" onClick={() => handleLink('medicines')} className="hover:text-[#1D3729] cursor-pointer text-left">
-                    Medicines, Syrups &amp; Injections
                   </button>
                 </li>
                 <li>

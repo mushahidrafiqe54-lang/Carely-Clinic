@@ -13,7 +13,6 @@ import {
   LogOut,
   Menu,
   Phone,
-  Pill,
   Star,
   Stethoscope,
   Users,
@@ -37,7 +36,6 @@ export const ADMIN_NAV_ITEMS: {
 }[] = [
   { id: 'dashboard', label: 'Home (Dashboard)', websitePage: 'home', icon: Home },
   { id: 'services', label: 'Services', websitePage: 'services', icon: Stethoscope },
-  { id: 'medicines', label: 'Medicines', websitePage: 'medicines', icon: Pill },
   { id: 'about', label: 'About', websitePage: 'about', icon: Users },
   { id: 'clinic', label: 'Clinic', websitePage: 'clinic', icon: Building2 },
   { id: 'reviews', label: 'Reviews', websitePage: 'reviews', icon: Star },

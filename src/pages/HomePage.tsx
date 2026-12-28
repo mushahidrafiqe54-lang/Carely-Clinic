@@ -193,7 +193,7 @@ export function HomePage({ reviews, onNavigate }: HomePageProps) {
                 {/* Main Rounded Doctor Portrait Photo */}
                 <div className="relative hero-image-shape overflow-hidden bg-gradient-to-b from-[#EEF3EF] via-[#E3ECE5] to-[#D6E3D9] aspect-[4/3.55] flex items-end justify-center pt-5 px-4 shadow-[0_26px_60px_-24px_rgba(21,39,29,0.22)]">
                   <SafeImage
-                    src={leadDoctor?.image ?? '/assets/aistudio/Distinguished_Man_in_Navy_Waistcoat_031aea52.png'}
+                    src={leadDoctor?.image ?? '/assets/aistudio/Confident_Doctor_Portrait_Cutout_51da681c.png'}
                     alt={leadDoctor?.name ?? 'Dr. Saleem Tabani'}
                     className="w-full h-full object-contain object-bottom drop-shadow-[0_14px_24px_rgba(21,39,29,0.16)]"
                     fallbackTitle={leadDoctor?.name ?? 'Dr. Saleem Tabani'}
@@ -438,7 +438,7 @@ export function HomePage({ reviews, onNavigate }: HomePageProps) {
                   </h3>
                   {isActive && (
                     <div className="absolute inset-x-4 bottom-4 flex items-center justify-between text-[12.5px] font-medium text-white/95 pt-2.5 border-t border-white/15">
-                      <span>View medicines</span>
+                      <span>View details</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </div>
                   )}

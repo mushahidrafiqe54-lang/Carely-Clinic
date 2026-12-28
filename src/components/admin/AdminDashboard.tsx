@@ -6,7 +6,6 @@ import {
   Clock,
   FilePlus2,
   ImagePlus,
-  Pill,
   RotateCcw,
   Save,
   Stethoscope,
@@ -30,9 +29,6 @@ export function AdminDashboard({ onNavigateSection }: AdminDashboardProps) {
   const {
     appointments,
     services,
-    medicineTablets,
-    syrupBottles,
-    injections,
     doctors,
     nurses,
     medicalStaff,
@@ -56,8 +52,6 @@ export function AdminDashboard({ onNavigateSection }: AdminDashboardProps) {
   const todaysCount = appointments.filter((a) => a.date === todayIso).length;
   const pendingCount = appointments.filter((a) => a.status === 'Pending').length;
   const confirmedCount = appointments.filter((a) => a.status === 'Confirmed').length;
-  const totalMedicines =
-    medicineTablets.length + syrupBottles.length + injections.length;
 
   const formattedDate = new Date().toLocaleDateString('en-US', {
     weekday: 'long',
@@ -131,12 +125,12 @@ export function AdminDashboard({ onNavigateSection }: AdminDashboardProps) {
 
         <div className="bg-white rounded-2xl border border-[#DCE3DD] p-5 flex items-center gap-4 shadow-xs">
           <span className="w-12 h-12 rounded-full bg-[#8FA897] text-[#1D3729] flex items-center justify-center shrink-0">
-            <Pill className="w-5 h-5" />
+            <Stethoscope className="w-5 h-5" />
           </span>
           <div>
-            <p className="text-[12.5px] font-medium text-[#526158]">Pharmacy Items</p>
+            <p className="text-[12.5px] font-medium text-[#526158]">Services Offered</p>
             <p className="text-[26px] font-bold text-[#0F1813] leading-tight tabular-nums">
-              {totalMedicines}
+              {services.length}
             </p>
           </div>
         </div>
@@ -222,7 +216,6 @@ export function AdminDashboard({ onNavigateSection }: AdminDashboardProps) {
           <div className="space-y-2.5 flex-1">
             {[
               { label: 'Add Service', icon: Stethoscope, target: 'services' as AdminSectionId },
-              { label: 'Manage Medicines', icon: Pill, target: 'medicines' as AdminSectionId },
               { label: 'Add Blog Post', icon: FilePlus2, target: 'blog' as AdminSectionId },
               { label: 'Update Clinic & Gallery', icon: ImagePlus, target: 'clinic' as AdminSectionId },
               { label: 'View Patient Logins', icon: Users, target: 'logins' as AdminSectionId },
@@ -260,7 +253,6 @@ export function AdminDashboard({ onNavigateSection }: AdminDashboardProps) {
         <div className="grid grid-cols-1 min-[360px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
           {[
             { label: 'Services', count: `${services.length} items`, target: 'services' as AdminSectionId },
-            { label: 'Medicines', count: `${totalMedicines} items`, target: 'medicines' as AdminSectionId },
             { label: 'About Team', count: `${doctors.length + nurses.length + medicalStaff.length} staff`, target: 'about' as AdminSectionId },
             { label: 'Clinic Spaces', count: `${clinicSpaces.length} rooms`, target: 'clinic' as AdminSectionId },
             { label: 'Reviews', count: `${reviews.length} reviews`, target: 'reviews' as AdminSectionId },

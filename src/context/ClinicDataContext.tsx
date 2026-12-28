@@ -424,9 +424,14 @@ export function ClinicDataProvider({ children }: { children: ReactNode }) {
   const [injections, setInjections] = useState<InjectionItem[]>(
     initialCms.injections?.length ? initialCms.injections : INJECTIONS
   );
-  const [doctors, setDoctors] = useState<Doctor[]>(
-    initialCms.doctors?.length ? initialCms.doctors : DOCTORS
-  );
+  const [doctors, setDoctors] = useState<Doctor[]>(() => {
+    const list = initialCms.doctors?.length ? initialCms.doctors : DOCTORS;
+    return list.map((d) =>
+      d.image === '/assets/aistudio/Distinguished_Man_in_Navy_Waistcoat_031aea52.png'
+        ? { ...d, image: '/assets/aistudio/Confident_Doctor_Portrait_Cutout_51da681c.png' }
+        : d
+    );
+  });
   const [nurses, setNurses] = useState<StaffMember[]>(
     initialCms.nurses?.length ? initialCms.nurses : NURSES
   );
@@ -570,7 +575,15 @@ export function ClinicDataProvider({ children }: { children: ReactNode }) {
         if (pub.homeContent) setHomeContent(pub.homeContent);
         if (pub.contact) setContact(pub.contact);
         if (pub.timeSlots?.length) setTimeSlots(pub.timeSlots);
-        if (pub.doctors?.length) setDoctors(pub.doctors);
+        if (pub.doctors?.length) {
+          setDoctors(
+            pub.doctors.map((d) =>
+              d.image === '/assets/aistudio/Distinguished_Man_in_Navy_Waistcoat_031aea52.png'
+                ? { ...d, image: '/assets/aistudio/Confident_Doctor_Portrait_Cutout_51da681c.png' }
+                : d
+            )
+          );
+        }
         if (pub.nurses?.length) setNurses(pub.nurses);
         if (pub.medicalStaff?.length) setMedicalStaff(pub.medicalStaff);
         if (pub.services?.length) setServices(pub.services);

@@ -15,19 +15,16 @@ import {
   HeartHandshake,
   HeartPulse,
   Home,
-  MessageCircle,
   Microscope,
-  Pill,
   ScanLine,
   Smile,
   Sparkles,
-  Star,
   Stethoscope,
   Video,
 } from 'lucide-react';
 import { useClinicData } from '../context/ClinicDataContext';
 import { SafeImage } from '../components/SafeImage';
-import type { PageId, PharmacyProduct } from '../types';
+import type { PageId } from '../types';
 
 interface ServicesPageProps {
   onNavigate: (page: PageId, options?: { doctorId?: string; serviceId?: string }) => void;
@@ -343,39 +340,11 @@ const SERVICE_TILES: ServiceTile[] = [
   },
 ];
 
-interface ProductWithMeta extends PharmacyProduct {
-  description: string;
-  rating: string;
-  reviews: number;
-}
-
-const SERVICE_MEDICINE_MAP: Record<string, string[]> = {
-  'general-checkup': ['med-paracetamol', 'syrup-cough', 'med-omeprazole', 'inj-vitamin-b12'],
-  'heart-checkup': ['med-cardio-bp', 'med-bcomplex', 'inj-saline-iv', 'med-vitamin-d3'],
-  'child-healthcare': ['syrup-pediatric-fever', 'syrup-multivitamin', 'syrup-allergy', 'inj-vaccine'],
-  'skin-treatment': ['med-allergy-cetirizine', 'syrup-allergy', 'med-vitamin-d3', 'med-bcomplex'],
-  'blood-tests': ['syrup-iron-tonic', 'med-vitamin-d3', 'inj-vitamin-b12', 'med-bcomplex'],
-  'online-consultation': ['med-paracetamol', 'med-omeprazole', 'syrup-cough', 'syrup-antacid'],
-  'womens-health': ['syrup-iron-tonic', 'med-vitamin-d3', 'med-bcomplex', 'inj-vitamin-b12'],
-  'orthopedic-care': ['inj-sterile-pain', 'med-paracetamol', 'med-vitamin-d3', 'inj-ampoules'],
-  'eye-care': ['med-allergy-cetirizine', 'syrup-allergy', 'med-vitamin-d3', 'med-paracetamol'],
-  'ent-care': ['syrup-cough', 'syrup-allergy', 'inj-antibiotic', 'med-paracetamol'],
-  'dental-care': ['med-paracetamol', 'inj-sterile-pain', 'inj-antibiotic', 'syrup-antacid'],
-  physiotherapy: ['inj-sterile-pain', 'med-bcomplex', 'med-vitamin-d3', 'inj-ampoules'],
-  'digital-xray': ['inj-ampoules', 'inj-saline-iv', 'inj-sterile-pain', 'med-paracetamol'],
-  'mental-wellness': ['med-bcomplex', 'med-vitamin-d3', 'inj-vitamin-b12', 'syrup-iron-tonic'],
-  'diabetes-care': ['inj-saline-iv', 'med-cardio-bp', 'med-bcomplex', 'inj-vitamin-b12'],
-  'preventive-checkup': ['med-vitamin-d3', 'syrup-multivitamin', 'inj-vaccine', 'med-bcomplex'],
-};
-
 export function ServicesPage({ onNavigate, launchService }: ServicesPageProps) {
   const {
     contact: CLINIC_CONTACT,
     doctors: DOCTORS,
     services: SERVICES,
-    medicineTablets,
-    syrupBottles,
-    injections,
   } = useClinicData();
   const [activeTab, setActiveTab] = useState<'all' | 'core'>('all');
   const [hoveredId, setHoveredId] = useState<string | null>(null);
@@ -386,65 +355,6 @@ export function ServicesPage({ onNavigate, launchService }: ServicesPageProps) {
   const splashTimerRef = useRef<number | null>(null);
   const switchTimerRef = useRef<number | null>(null);
   const lastLaunchNonceRef = useRef<number | null>(null);
-
-  // Build live pharmacy catalog synced with Admin edits/hide/delete
-  const allProducts: ProductWithMeta[] = [
-    ...medicineTablets
-      .filter((m) => !m.hidden)
-      .map((m, idx) => ({
-        id: m.id,
-        name: m.name,
-        kind: 'Tablet' as const,
-        subtitle: `${m.strength} · ${m.packSize}`,
-        price: m.price,
-        image: m.image,
-        prescription: m.prescription,
-        description: m.usage,
-        rating: (4.7 + (idx % 3) * 0.1).toFixed(1),
-        reviews: 120 + idx * 43,
-      })),
-    ...syrupBottles
-      .filter((s) => !s.hidden)
-      .map((s, idx) => ({
-        id: s.id,
-        name: s.name,
-        kind: 'Syrup' as const,
-        subtitle: `${s.volume} · ${s.flavor} flavor`,
-        price: s.price,
-        image: s.image,
-        prescription: s.prescription,
-        description: s.dosageNote,
-        rating: (4.8 + (idx % 2) * 0.1).toFixed(1),
-        reviews: 88 + idx * 37,
-      })),
-    ...injections
-      .filter((inj) => !inj.hidden)
-      .map((inj, idx) => ({
-        id: inj.id,
-        name: inj.name,
-        kind: 'Injection' as const,
-        subtitle: `${inj.route} · ${inj.packSize}`,
-        price: inj.price,
-        image: inj.image,
-        prescription: inj.prescription,
-        description: inj.usage,
-        rating: (4.8 + (idx % 2) * 0.1).toFixed(1),
-        reviews: 54 + idx * 29,
-      })),
-  ];
-
-  const getMedicinesForService = (serviceId: string): ProductWithMeta[] => {
-    const ids = SERVICE_MEDICINE_MAP[serviceId] ?? [
-      'med-paracetamol',
-      'syrup-cough',
-      'med-omeprazole',
-      'inj-vitamin-b12',
-    ];
-    const matched = ids
-      .map((id) => allProducts.find((p) => p.id === id))
-      .filter((p): p is ProductWithMeta => Boolean(p));
-    return matched.length > 0 ? matched : allProducts.slice(0, 4);
-  };
 
   // Merge static tile icons with live Admin service edits & newly added services
   const hiddenIds = new Set(SERVICES.filter((s) => s.hidden).map((s) => s.id));
@@ -521,9 +431,9 @@ export function ServicesPage({ onNavigate, launchService }: ServicesPageProps) {
     }, 240);
   };
 
-  const buildWhatsAppLink = (itemName: string) =>
+  const serviceInquiryLink = (serviceName: string) =>
     `https://wa.me/${CLINIC_CONTACT.whatsappNumber}?text=${encodeURIComponent(
-      `Hello Dr. Saleem Tabani Clinic, I would like to ask about: ${itemName}`
+      `Hello Dr. Saleem Tabani Clinic, I would like to ask about: ${serviceName}`
     )}`;
 
   const visibleTiles =
@@ -569,7 +479,7 @@ export function ServicesPage({ onNavigate, launchService }: ServicesPageProps) {
           {splashTile.title}
         </h2>
         <p className="relative text-[12px] sm:text-[13px] font-semibold tracking-[0.2em] uppercase text-[#C7DBD0] mb-8 text-center">
-          Dr. Saleem Tabani Clinic · Medicines & Care
+          Dr. Saleem Tabani Clinic · Medical Care
         </p>
 
         {/* Smooth Horizontal Progress Bar */}
@@ -580,13 +490,12 @@ export function ServicesPage({ onNavigate, launchService }: ServicesPageProps) {
     );
   };
 
-  // ===== DEDICATED SERVICE & MEDICINES VIEW (matches reference video 00:05–00:10) =====
+  // ===== DEDICATED SERVICE DETAILS VIEW =====
   if (activeViewTile) {
     const ActiveIcon = activeViewTile.icon;
     const categoryTabs = mergedTiles.filter((t) =>
       activeViewTile.group === 'main' ? t.group === 'main' : t.group === 'specialty'
     ).slice(0, 8);
-    const activeMedicines = getMedicinesForService(activeViewTile.id);
     const activeDoctor = DOCTORS.find((d) => d.id === activeViewTile.recommendedDoctorId);
 
     return (
@@ -644,7 +553,7 @@ export function ServicesPage({ onNavigate, launchService }: ServicesPageProps) {
 
                 <div>
                   <p className="text-[11.5px] font-bold tracking-[0.14em] uppercase text-[#6F8877] mb-1.5">
-                    Clinic Service & Pharmacy
+                    Clinic Service Details
                   </p>
                   <h1 className="text-[clamp(1.65rem,3vw,2.5rem)] font-bold leading-[1.1] tracking-[-0.03em] text-[#0F1813] mb-2">
                     {activeViewTile.title}
@@ -716,82 +625,94 @@ export function ServicesPage({ onNavigate, launchService }: ServicesPageProps) {
                 </button>
               );
             })}
-            <button
-              type="button"
-              onClick={() => onNavigate('medicines')}
-              className="px-4 py-2.5 rounded-full text-[13px] font-semibold whitespace-nowrap shrink-0 bg-[#E3ECE5] hover:bg-[#D4E2D7] text-[#1D3729] transition-colors cursor-pointer inline-flex items-center gap-1.5"
-            >
-              <Pill className="w-3.5 h-3.5" />
-              <span>All Pharmacy</span>
-            </button>
           </div>
 
-          {/* 4-Column Medicines Grid with Real Product Photos (matches video layout in Green & White) */}
+          {/* Service Checklist & Specialist Overview */}
           <div
-            className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 transition-opacity duration-200 ${
+            className={`grid grid-cols-1 lg:grid-cols-12 gap-6 transition-opacity duration-200 ${
               switchingCategory ? 'opacity-40' : 'opacity-100 service-view-fade'
             }`}
           >
-            {activeMedicines.map((med) => (
-              <article
-                key={med.id}
-                className="group flex flex-col bg-white rounded-[24px] border border-[#E2E8E3] overflow-hidden transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_18px_38px_-20px_rgba(21,39,29,0.2)]"
-              >
-                {/* Studio Product Image */}
-                <div className="relative aspect-[4/3] w-full bg-[#E8EFE9] overflow-hidden">
-                  <SafeImage
-                    src={med.image}
-                    alt={`${med.name} ${med.kind}`}
-                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                    fallbackTitle={med.name}
-                  />
-                  <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-[#1D3729] text-white text-[11px] font-bold shadow-sm">
-                    {med.kind}
-                  </span>
-                </div>
-
-                {/* Product Body */}
-                <div className="p-5 flex flex-col flex-1">
-                  <h2 className="text-[16px] font-bold text-[#0F1813] leading-snug mb-1">
-                    {med.name}
-                  </h2>
-                  <p className="text-[13px] leading-[1.5] text-[#526158] mb-3 line-clamp-2 flex-1">
-                    {med.description}
-                  </p>
-
-                  {/* Rating & Prescription Row */}
-                  <div className="flex items-center justify-between gap-2 mb-3 text-[12px]">
-                    <span className="inline-flex items-center gap-1 font-semibold text-[#1D3729] tabular-nums">
-                      <Star className="w-3.5 h-3.5 fill-[#1D3729] text-[#1D3729]" />
-                      {med.rating}
-                      <span className="font-normal text-[#7B8980]">({med.reviews})</span>
-                    </span>
-                    <span className="text-[#6F8877] font-medium">{med.prescription}</span>
-                  </div>
-
-                  {/* Price Row */}
-                  <div className="mb-4 pt-3 border-t border-[#EDF1EE] flex items-baseline justify-between">
-                    <span className="text-[18px] font-bold text-[#1D3729] tabular-nums">
-                      {med.price}
-                    </span>
-                    <span className="text-[11.5px] text-[#7B8980] truncate max-w-[130px]">
-                      {med.subtitle.split('·')[0].trim()}
-                    </span>
-                  </div>
-
-                  {/* Ask Pharmacist Action */}
-                  <a
-                    href={buildWhatsAppLink(`${med.name} (${med.kind})`)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-[#E8F0EA] hover:bg-[#D8E5DB] text-[#1D3729] text-[12.5px] font-semibold transition-colors whitespace-nowrap"
+            <div className="lg:col-span-7 rounded-[26px] bg-white border border-[#E2E8E3] p-6 sm:p-8 shadow-[0_14px_34px_-22px_rgba(21,39,29,0.14)]">
+              <p className="text-[12px] font-bold tracking-[0.12em] uppercase text-[#6F8877] mb-2">
+                Included in Visit
+              </p>
+              <h2 className="text-[20px] sm:text-[22px] font-bold text-[#0F1813] tracking-[-0.02em] mb-5">
+                What happens during your {activeViewTile.title}
+              </h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                {activeViewTile.included.map((item) => (
+                  <div
+                    key={item}
+                    className="flex items-start gap-3 rounded-2xl bg-[#F6F7F4] border border-[#E6ECE7] p-4"
                   >
-                    <MessageCircle className="w-3.5 h-3.5" />
-                    <span>Ask Pharmacist</span>
-                  </a>
-                </div>
-              </article>
-            ))}
+                    <span className="w-6 h-6 rounded-full bg-[#1D3729] text-white flex items-center justify-center shrink-0 mt-0.5">
+                      <Check className="w-3.5 h-3.5" />
+                    </span>
+                    <span className="text-[14px] font-medium text-[#2A3930] leading-snug">
+                      {item}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="lg:col-span-5 rounded-[26px] bg-white border border-[#E2E8E3] p-6 sm:p-8 shadow-[0_14px_34px_-22px_rgba(21,39,29,0.14)] flex flex-col justify-between">
+              <div>
+                <p className="text-[12px] font-bold tracking-[0.12em] uppercase text-[#6F8877] mb-3">
+                  Recommended Specialist
+                </p>
+                {activeDoctor ? (
+                  <div className="flex items-center gap-4 mb-5">
+                    <SafeImage
+                      src={activeDoctor.image}
+                      alt={activeDoctor.name}
+                      className="w-16 h-16 rounded-2xl object-cover object-top bg-[#E8EFE9] shrink-0"
+                      fallbackTitle={activeDoctor.name}
+                    />
+                    <div className="min-w-0">
+                      <h3 className="text-[18px] font-bold text-[#0F1813] truncate">
+                        {activeDoctor.name}
+                      </h3>
+                      <p className="text-[13px] font-medium text-[#526158] truncate">
+                        {activeDoctor.role}
+                      </p>
+                      <p className="text-[12.5px] text-[#6F8877] mt-1">
+                        {activeDoctor.availability}
+                      </p>
+                    </div>
+                  </div>
+                ) : null}
+                <p className="text-[14px] leading-relaxed text-[#526158] mb-6">
+                  Visit fee: <span className="font-bold text-[#1D3729]">{activeViewTile.fee}</span> · Typical session:{' '}
+                  <span className="font-semibold text-[#0F1813]">{activeViewTile.duration}</span>
+                </p>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-3">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onNavigate('appointments', {
+                      serviceId: activeViewTile.linkedServiceId,
+                      doctorId: activeViewTile.recommendedDoctorId,
+                    })
+                  }
+                  className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-full bg-[#1D3729] hover:bg-[#14271D] text-white text-[13.5px] font-semibold transition-colors cursor-pointer"
+                >
+                  <span>Book Appointment</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+                <a
+                  href={serviceInquiryLink(activeViewTile.title)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-full bg-[#E8F0EA] hover:bg-[#D8E5DB] text-[#1D3729] text-[13.5px] font-semibold transition-colors"
+                >
+                  <span>Ask Clinic</span>
+                </a>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -832,7 +753,7 @@ export function ServicesPage({ onNavigate, launchService }: ServicesPageProps) {
             <span className="h-[3px] w-8 rounded-full bg-[#8FA897]" />
           </div>
           <p className="text-[14.5px] text-[#5F6F65] mt-4">
-            Click any service icon to open its medicines, syrups, injections & doctor details
+            Click any service icon to view consultation details, included checks &amp; doctor availability
           </p>
         </div>
 
@@ -924,7 +845,7 @@ export function ServicesPage({ onNavigate, launchService }: ServicesPageProps) {
 
                 {isActive && (
                   <div className="absolute inset-x-4 bottom-4 flex items-center justify-between text-[12.5px] font-medium text-white/95 pt-2.5 border-t border-white/15">
-                    <span>Open medicines</span>
+                    <span>View details</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </div>
                 )}
