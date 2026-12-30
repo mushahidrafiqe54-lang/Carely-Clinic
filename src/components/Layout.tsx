@@ -6,7 +6,7 @@ import { PWAInstallButton } from './PWAInstallButton';
 import { AppUpdateButton } from './AppUpdateButton';
 import { AppUpdateModal } from './AppUpdateModal';
 import { OfflineIndicator } from './OfflineIndicator';
-import { ClinicAIAssistant } from './ClinicAIAssistant';
+import { ScrollToTopButton } from './ScrollToTopButton';
 import { useClinicData } from '../context/ClinicDataContext';
 import type { PageId } from '../types';
 
@@ -24,7 +24,6 @@ const NAV_ITEMS: { id: PageId; label: string }[] = [
   { id: 'clinic', label: 'Clinic' },
   { id: 'reviews', label: 'Reviews' },
   { id: 'blog', label: 'Blog' },
-  { id: 'ai', label: 'Ask AI' },
   { id: 'contact', label: 'Contact' },
 ];
 
@@ -336,7 +335,7 @@ export function Layout({ activePage, authUser, onNavigate, children }: LayoutPro
           </div>
         </div>
       </footer>
-      <ClinicAIAssistant activePage={activePage} onNavigate={onNavigate} />
+      <ScrollToTopButton />
       <AppUpdateModal />
       <OfflineIndicator />
     </div>

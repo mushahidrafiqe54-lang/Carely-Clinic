@@ -43,6 +43,7 @@ export function LoginPage({ user, onUserChange, onNavigate }: LoginPageProps) {
   const [notice, setNotice] = useState('');
   const [needsConfirmation, setNeedsConfirmation] = useState(false);
   const [suggestSignUp, setSuggestSignUp] = useState(false);
+  const [suggestSignIn, setSuggestSignIn] = useState(false);
 
   const switchMode = (nextMode: AuthMode) => {
     setMode(nextMode);
@@ -50,6 +51,7 @@ export function LoginPage({ user, onUserChange, onNavigate }: LoginPageProps) {
     setNotice('');
     setNeedsConfirmation(false);
     setSuggestSignUp(false);
+    setSuggestSignIn(false);
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -58,6 +60,7 @@ export function LoginPage({ user, onUserChange, onNavigate }: LoginPageProps) {
     setNotice('');
     setNeedsConfirmation(false);
     setSuggestSignUp(false);
+    setSuggestSignIn(false);
 
     if (!isSupabaseConfigured || !supabase) {
       setError('Login service is currently unavailable. Please try again later.');
@@ -141,7 +144,35 @@ export function LoginPage({ user, onUserChange, onNavigate }: LoginPageProps) {
           },
         });
         if (signUpError) {
-          setError(signUpError.message || 'Unable to create your account.');
+          const msg = signUpError.message || 'Unable to create your account.';
+          const lowerMsg = msg.toLowerCase();
+          if (
+            lowerMsg.includes('already registered') ||
+            lowerMsg.includes('already exists') ||
+            lowerMsg.includes('user_already_exists')
+          ) {
+            setSuggestSignIn(true);
+            setNeedsConfirmation(true);
+            setError(
+              'This email is already registered. Please switch to Sign In, or resend the verification email if you have not confirmed it yet.'
+            );
+          } else if (lowerMsg.includes('rate limit')) {
+            setError('Too many attempts. Please wait a minute and try again.');
+          } else {
+            setError(msg);
+          }
+          return;
+        }
+
+        const isDuplicateIdentity =
+          Array.isArray(data.user?.identities) && data.user.identities.length === 0;
+
+        if (isDuplicateIdentity) {
+          setSuggestSignIn(true);
+          setNeedsConfirmation(true);
+          setError(
+            'This email is already registered. Please switch to Sign In, or resend the verification email if you have not confirmed it yet.'
+          );
           return;
         }
 
@@ -614,25 +645,36 @@ export function LoginPage({ user, onUserChange, onNavigate }: LoginPageProps) {
                   {error && (
                     <div className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-[12.5px] font-medium text-red-700 space-y-2">
                       <p>{error}</p>
-                      {suggestSignUp && (
-                        <button
-                          type="button"
-                          onClick={() => switchMode('signup')}
-                          className="text-[12px] font-semibold underline text-red-800 hover:text-red-950 cursor-pointer"
-                        >
-                          Switch to Create Account →
-                        </button>
-                      )}
-                      {needsConfirmation && (
-                        <button
-                          type="button"
-                          onClick={handleResendConfirmation}
-                          disabled={submitting}
-                          className="text-[12px] font-semibold underline text-red-800 hover:text-red-950 cursor-pointer disabled:opacity-60"
-                        >
-                          Resend Verification Email
-                        </button>
-                      )}
+                      <div className="flex flex-wrap items-center gap-3">
+                        {suggestSignIn && (
+                          <button
+                            type="button"
+                            onClick={() => switchMode('signin')}
+                            className="text-[12px] font-semibold underline text-red-800 hover:text-red-950 cursor-pointer"
+                          >
+                            Switch to Sign In →
+                          </button>
+                        )}
+                        {suggestSignUp && (
+                          <button
+                            type="button"
+                            onClick={() => switchMode('signup')}
+                            className="text-[12px] font-semibold underline text-red-800 hover:text-red-950 cursor-pointer"
+                          >
+                            Switch to Create Account →
+                          </button>
+                        )}
+                        {needsConfirmation && (
+                          <button
+                            type="button"
+                            onClick={handleResendConfirmation}
+                            disabled={submitting}
+                            className="text-[12px] font-semibold underline text-red-800 hover:text-red-950 cursor-pointer disabled:opacity-60"
+                          >
+                            Resend Verification Email
+                          </button>
+                        )}
+                      </div>
                     </div>
                   )}
 

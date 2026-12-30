@@ -1,14 +1,38 @@
 -- ============================================================================
--- Dr. Saleem Tabani Clinic — Complete Supabase SQL Schema + Full Website Data
--- Copy and paste this entire script into:
--- Supabase Dashboard -> SQL Editor -> New Query -> Run
+-- Dr. Saleem Tabani Clinic — Complete Supabase PostgreSQL Schema (Active Pages)
+-- Active Pages & Modules Included:
+--   1. Admin Auth & RBAC (admin_users)
+--   2. Home Page (home_content)
+--   3. Contact Page & Clinic Settings (clinic_contact, contact_messages)
+--   4. About Page — Doctors, Nurses & Staff (doctors, staff_members)
+--   5. Services Page (services)
+--   6. Clinic Page — Spaces Gallery & Timings (clinic_spaces)
+--   7. Blog Page (blog_articles)
+--   8. Appointments Page (appointments)
+--   9. Reviews Page (patient_reviews)
+--  10. Patient Login / Account Page (patient_logins + auth.users sync)
+--
+-- Excluded (Removed Sections):
+--   - Medicines / Pharmacy (medicine_tablets, syrup_bottles, injections, medicine_orders)
+--   - Clinic Videos (clinic_videos)
+--
+-- Execution Instructions:
+--   1. Open Supabase Dashboard -> SQL Editor -> New Query
+--   2. Paste this entire script and click Run
+--   3. To grant Super Admin access (without hardcoded emails), run:
+--      SELECT public.grant_clinic_admin('your-admin@example.com', 'Clinic Admin', 'Super Admin');
 -- ============================================================================
 
 create extension if not exists "pgcrypto";
 
+-- ============================================================================
+-- 1. CORE UTILITY FUNCTIONS
+-- ============================================================================
+
 create or replace function public.set_updated_at()
 returns trigger
 language plpgsql
+set search_path = public, pg_temp
 as $$
 begin
   new.updated_at = now();
@@ -17,11 +41,56 @@ end;
 $$;
 
 -- ============================================================================
--- 1. HOME CONTENT & CLINIC CONTACT / SETTINGS
+-- 2. ADMIN USERS & ROLE MANAGEMENT (NO HARDCODED EMAILS)
+-- ============================================================================
+
+create table if not exists public.admin_users (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid unique references auth.users(id) on delete cascade,
+  email text not null unique check (email = lower(trim(email)) and position('@' in email) > 1),
+  full_name text not null check (char_length(trim(full_name)) >= 2),
+  role text not null default 'Super Admin' check (role in ('Super Admin', 'Clinic Admin', 'Staff')),
+  is_active boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_admin_users_email on public.admin_users(lower(email));
+create index if not exists idx_admin_users_user_id on public.admin_users(user_id);
+
+create or replace function public.normalize_admin_user_row()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, auth, pg_temp
+as $$
+begin
+  new.email := lower(trim(new.email));
+  if new.user_id is null then
+    select u.id
+    into new.user_id
+    from auth.users u
+    where lower(u.email) = new.email
+      and u.email_confirmed_at is not null
+    limit 1;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_normalize_admin_user_row on public.admin_users;
+create trigger trg_normalize_admin_user_row
+  before insert or update of email, user_id
+  on public.admin_users
+  for each row
+  execute function public.normalize_admin_user_row();
+
+-- ============================================================================
+-- 3. HOME PAGE & CLINIC CONTACT / SETTINGS
 -- ============================================================================
 
 create table if not exists public.home_content (
-  id text primary key default 'default',
+  id text primary key default 'default' check (id = 'default'),
   tagline text not null,
   headline_top text not null,
   headline_accent text not null,
@@ -36,7 +105,7 @@ create table if not exists public.home_content (
 );
 
 create table if not exists public.clinic_contact (
-  id text primary key default 'default',
+  id text primary key default 'default' check (id = 'default'),
   name text not null,
   phone_display text not null,
   phone_href text not null,
@@ -49,19 +118,19 @@ create table if not exists public.clinic_contact (
   maps_url text not null,
   directions_url text not null,
   map_embed_code text not null default '',
-  hours jsonb not null default '[]'::jsonb,
-  holidays jsonb not null default '[]'::jsonb,
-  time_slots jsonb not null default '[]'::jsonb,
+  hours jsonb not null default '[]'::jsonb check (jsonb_typeof(hours) = 'array'),
+  holidays jsonb not null default '[]'::jsonb check (jsonb_typeof(holidays) = 'array'),
+  time_slots jsonb not null default '[]'::jsonb check (jsonb_typeof(time_slots) = 'array'),
   updated_at timestamptz not null default now()
 );
 
 -- ============================================================================
--- 2. DOCTORS, NURSES & MEDICAL STAFF
+-- 4. ABOUT PAGE — DOCTORS, NURSES & MEDICAL STAFF
 -- ============================================================================
 
 create table if not exists public.doctors (
   id text primary key,
-  name text not null,
+  name text not null check (char_length(trim(name)) >= 2),
   role text not null,
   specialty text not null,
   experience_years integer not null default 0 check (experience_years >= 0),
@@ -80,10 +149,12 @@ create table if not exists public.doctors (
   updated_at timestamptz not null default now()
 );
 
+create index if not exists idx_doctors_is_lead on public.doctors(is_lead desc);
+
 create table if not exists public.staff_members (
   id text primary key,
   staff_type text not null check (staff_type in ('nurse', 'medical_staff')),
-  name text not null,
+  name text not null check (char_length(trim(name)) >= 2),
   role text not null,
   department text not null,
   qualification text not null,
@@ -95,82 +166,35 @@ create table if not exists public.staff_members (
   updated_at timestamptz not null default now()
 );
 
+create index if not exists idx_staff_members_type on public.staff_members(staff_type);
+
 -- ============================================================================
--- 3. MEDICAL SERVICES
+-- 5. SERVICES PAGE — MEDICAL SERVICES
 -- ============================================================================
 
 create table if not exists public.services (
   id text primary key,
   number text not null,
-  title text not null,
+  title text not null check (char_length(trim(title)) >= 2),
   short_description text not null,
   full_description text not null,
   category text not null check (category in ('Primary Care', 'Specialty', 'Diagnostics', 'Digital')),
   duration text not null,
   fee text not null,
   included text[] not null default '{}',
-  recommended_doctor_id text references public.doctors(id) on delete set null,
+  recommended_doctor_id text references public.doctors(id) on update cascade on delete set null,
   image text,
   hidden boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
 
--- ============================================================================
--- 4. PHARMACY (TABLETS, SYRUPS, INJECTIONS)
--- ============================================================================
-
-create table if not exists public.medicine_tablets (
-  id text primary key,
-  name text not null,
-  category text not null check (category in ('Pain & Fever', 'Heart & BP', 'Allergy', 'Vitamins', 'Stomach')),
-  form text not null check (form in ('Tablet', 'Capsule', 'Softgel')),
-  strength text not null,
-  pack_size text not null,
-  price text not null,
-  usage text not null,
-  prescription text not null check (prescription in ('OTC', 'Prescription')),
-  image text not null,
-  hidden boolean not null default false,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
-
-create table if not exists public.syrup_bottles (
-  id text primary key,
-  name text not null,
-  purpose text not null,
-  volume text not null,
-  age_group text not null,
-  flavor text not null,
-  price text not null,
-  dosage_note text not null,
-  bottle_tone text not null check (bottle_tone in ('pine', 'sage', 'deep', 'mint')),
-  prescription text not null check (prescription in ('OTC', 'Prescription')),
-  image text not null,
-  hidden boolean not null default false,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
-
-create table if not exists public.injections (
-  id text primary key,
-  name text not null,
-  category text not null check (category in ('Pain & Fever', 'Vitamin & Energy', 'Antibiotic', 'IV Infusion', 'Emergency', 'Vaccine')),
-  route text not null,
-  pack_size text not null,
-  storage text not null,
-  price text not null,
-  usage text not null,
-  prescription text not null check (prescription in ('Prescription', 'Clinic Administered')),
-  image text not null,
-  hidden boolean not null default false,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
+create index if not exists idx_services_number on public.services(number);
+create index if not exists idx_services_hidden on public.services(hidden);
+create index if not exists idx_services_recommended_doctor on public.services(recommended_doctor_id);
 
 -- ============================================================================
--- 5. CLINIC SPACES, VIDEOS & HEALTH BLOG
+-- 6. CLINIC PAGE (SPACES GALLERY) & BLOG PAGE
 -- ============================================================================
 
 create table if not exists public.clinic_spaces (
@@ -185,25 +209,7 @@ create table if not exists public.clinic_spaces (
   updated_at timestamptz not null default now()
 );
 
-create table if not exists public.clinic_videos (
-  id text primary key,
-  title text not null,
-  category text not null check (category in ('Clinic Tour', 'Heart Care', 'Medicine Tips', 'Child Care')),
-  speaker text not null,
-  speaker_role text not null,
-  duration text not null,
-  duration_sec integer not null default 60 check (duration_sec >= 0),
-  description text not null,
-  thumbnail text not null,
-  source_type text not null check (source_type in ('reel', 'youtube', 'local')),
-  youtube_id text,
-  local_url text,
-  slides jsonb not null default '[]'::jsonb,
-  is_user_added boolean not null default false,
-  hidden boolean not null default false,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
+create index if not exists idx_clinic_spaces_hidden on public.clinic_spaces(hidden);
 
 create table if not exists public.blog_articles (
   id text primary key,
@@ -222,59 +228,74 @@ create table if not exists public.blog_articles (
   updated_at timestamptz not null default now()
 );
 
+create index if not exists idx_blog_articles_hidden on public.blog_articles(hidden);
+
 -- ============================================================================
--- 6. APPOINTMENTS, MEDICINE ORDERS & PATIENT REVIEWS
+-- 7. APPOINTMENTS, PATIENT REVIEWS & CONTACT MESSAGES
 -- ============================================================================
 
 create table if not exists public.appointments (
   id text primary key,
   user_id uuid references auth.users(id) on delete set null,
-  patient_name text not null,
-  phone_number text not null,
-  doctor_id text not null,
-  service_id text not null,
+  patient_name text not null check (char_length(trim(patient_name)) >= 2),
+  phone_number text not null check (char_length(trim(phone_number)) >= 7),
+  doctor_id text references public.doctors(id) on update cascade on delete set null,
+  service_id text references public.services(id) on update cascade on delete set null,
   appointment_date date not null,
-  appointment_time text not null,
+  appointment_time text not null check (char_length(trim(appointment_time)) >= 1),
   notes text,
   status text not null default 'Pending' check (status in ('Pending', 'Confirmed', 'Completed', 'Cancelled')),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
 
+create index if not exists idx_appointments_user_id on public.appointments(user_id);
+create index if not exists idx_appointments_doctor_id on public.appointments(doctor_id);
+create index if not exists idx_appointments_service_id on public.appointments(service_id);
 create index if not exists idx_appointments_date on public.appointments(appointment_date);
 create index if not exists idx_appointments_status on public.appointments(status);
+create index if not exists idx_appointments_created_at on public.appointments(created_at desc);
 
-create table if not exists public.medicine_orders (
-  id text primary key,
-  user_id uuid references auth.users(id) on delete set null,
-  product_id text not null,
-  product_name text not null,
-  product_kind text not null check (product_kind in ('Tablet', 'Syrup', 'Injection')),
-  product_image text not null,
-  unit_price numeric(10, 2) not null check (unit_price >= 0),
-  quantity integer not null check (quantity > 0),
-  total_price numeric(10, 2) not null check (total_price >= 0),
-  customer_name text not null,
-  phone_number text not null,
-  fulfillment text not null check (fulfillment in ('Clinic Pickup', 'Home Delivery')),
-  address text,
-  notes text,
-  status text not null default 'Order Placed' check (status in ('Order Placed', 'Confirmed', 'Ready', 'Delivered', 'Cancelled')),
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
+create or replace function public.normalize_appointment_refs()
+returns trigger
+language plpgsql
+set search_path = public, pg_temp
+as $$
+begin
+  if new.doctor_id is not null and (
+    trim(new.doctor_id) = ''
+    or not exists (select 1 from public.doctors d where d.id = new.doctor_id)
+  ) then
+    new.doctor_id := null;
+  end if;
 
-create index if not exists idx_medicine_orders_status on public.medicine_orders(status);
+  if new.service_id is not null and (
+    trim(new.service_id) = ''
+    or not exists (select 1 from public.services s where s.id = new.service_id)
+  ) then
+    new.service_id := null;
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_normalize_appointment_refs on public.appointments;
+create trigger trg_normalize_appointment_refs
+  before insert or update of doctor_id, service_id
+  on public.appointments
+  for each row
+  execute function public.normalize_appointment_refs();
 
 create table if not exists public.patient_reviews (
   id text primary key,
   user_id uuid references auth.users(id) on delete set null,
-  patient_name text not null,
+  patient_name text not null check (char_length(trim(patient_name)) >= 2),
   initials text not null,
   service text not null,
   doctor_name text not null,
   rating integer not null check (rating between 1 and 5),
-  comment text not null,
+  comment text not null check (char_length(trim(comment)) >= 5),
   review_date text not null,
   permission_granted boolean not null default false,
   avatar_image text,
@@ -283,14 +304,34 @@ create table if not exists public.patient_reviews (
   updated_at timestamptz not null default now()
 );
 
+create index if not exists idx_patient_reviews_user_id on public.patient_reviews(user_id);
+create index if not exists idx_patient_reviews_hidden on public.patient_reviews(hidden);
+
+create table if not exists public.contact_messages (
+  id text primary key default ('msg-' || replace(gen_random_uuid()::text, '-', '')),
+  user_id uuid references auth.users(id) on delete set null,
+  full_name text not null check (char_length(trim(full_name)) >= 2),
+  phone text,
+  email text,
+  message text not null check (char_length(trim(message)) >= 6),
+  status text not null default 'New' check (status in ('New', 'Replied', 'Resolved')),
+  admin_notes text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_contact_messages_user_id on public.contact_messages(user_id);
+create index if not exists idx_contact_messages_status on public.contact_messages(status);
+create index if not exists idx_contact_messages_created_at on public.contact_messages(created_at desc);
+
 -- ============================================================================
--- 7. PATIENT LOGINS DIRECTORY (SYNCED FROM SUPABASE AUTH — NO PASSWORDS)
+-- 8. PATIENT LOGINS & ADMIN AUTH SYNC (FROM SUPABASE AUTH)
 -- ============================================================================
 
 create table if not exists public.patient_logins (
   id uuid primary key default gen_random_uuid(),
   user_id uuid unique references auth.users(id) on delete cascade,
-  email text not null unique,
+  email text not null unique check (email = lower(trim(email))),
   full_name text not null,
   phone text,
   status text not null default 'Pending Verification' check (status in ('Signed In', 'Pending Verification')),
@@ -300,25 +341,28 @@ create table if not exists public.patient_logins (
 );
 
 create index if not exists idx_patient_logins_email on public.patient_logins(lower(email));
+create index if not exists idx_patient_logins_last_login on public.patient_logins(last_login_at desc);
 
 create or replace function public.sync_auth_user_to_patient_logins()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, auth, pg_temp
 as $$
 declare
+  v_email text;
   v_name text;
   v_phone text;
   v_status text;
 begin
-  if new.email is null then
+  if new.email is null or trim(new.email) = '' then
     return new;
   end if;
 
+  v_email := lower(trim(new.email));
   v_name := coalesce(
     nullif(trim(new.raw_user_meta_data ->> 'full_name'), ''),
-    split_part(new.email, '@', 1)
+    split_part(v_email, '@', 1)
   );
   v_phone := nullif(trim(new.raw_user_meta_data ->> 'phone'), '');
   v_status := case
@@ -326,23 +370,41 @@ begin
     else 'Pending Verification'
   end;
 
-  insert into public.patient_logins (
-    user_id, email, full_name, phone, status, login_count, first_seen_at, last_login_at
-  )
-  values (
-    new.id, new.email, v_name, v_phone, v_status, 1, now(), coalesce(new.last_sign_in_at, now())
-  )
-  on conflict (email) do update set
-    user_id = excluded.user_id,
-    full_name = coalesce(nullif(excluded.full_name, ''), public.patient_logins.full_name),
-    phone = coalesce(excluded.phone, public.patient_logins.phone),
-    status = excluded.status,
+  update public.patient_logins
+  set
+    user_id = coalesce(user_id, new.id),
+    email = v_email,
+    full_name = coalesce(nullif(v_name, ''), full_name),
+    phone = coalesce(v_phone, phone),
+    status = v_status,
     login_count = case
       when tg_op = 'UPDATE' and new.last_sign_in_at is distinct from old.last_sign_in_at
-        then public.patient_logins.login_count + 1
-      else public.patient_logins.login_count
+        then login_count + 1
+      else login_count
     end,
-    last_login_at = coalesce(new.last_sign_in_at, now());
+    last_login_at = coalesce(new.last_sign_in_at, now())
+  where user_id = new.id
+     or (user_id is null and lower(email) = v_email);
+
+  if not found then
+    insert into public.patient_logins (
+      user_id, email, full_name, phone, status, login_count, first_seen_at, last_login_at
+    )
+    values (
+      new.id, v_email, v_name, v_phone, v_status, 1, now(), coalesce(new.last_sign_in_at, now())
+    )
+    on conflict (email) do update set
+      user_id = excluded.user_id,
+      full_name = coalesce(nullif(excluded.full_name, ''), public.patient_logins.full_name),
+      phone = coalesce(excluded.phone, public.patient_logins.phone),
+      status = excluded.status,
+      login_count = case
+        when tg_op = 'UPDATE' and new.last_sign_in_at is distinct from old.last_sign_in_at
+          then public.patient_logins.login_count + 1
+        else public.patient_logins.login_count
+      end,
+      last_login_at = coalesce(new.last_sign_in_at, now());
+  end if;
 
   return new;
 end;
@@ -350,19 +412,47 @@ $$;
 
 drop trigger if exists on_auth_user_sync_patient_logins on auth.users;
 create trigger on_auth_user_sync_patient_logins
-  after insert or update of email_confirmed_at, last_sign_in_at, raw_user_meta_data
+  after insert or update of email, email_confirmed_at, last_sign_in_at, raw_user_meta_data
   on auth.users
   for each row
   execute function public.sync_auth_user_to_patient_logins();
 
--- Backfill any existing Supabase Auth users into patient_logins
+-- Automatically link user_id in admin_users when an invited admin confirms their email
+create or replace function public.sync_auth_user_to_admin_users()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, auth, pg_temp
+as $$
+begin
+  if new.email is null or trim(new.email) = '' or new.email_confirmed_at is null then
+    return new;
+  end if;
+
+  update public.admin_users
+  set user_id = new.id
+  where lower(email) = lower(trim(new.email))
+    and (user_id is null or user_id = new.id);
+
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_sync_admin_users on auth.users;
+create trigger on_auth_user_sync_admin_users
+  after insert or update of email, email_confirmed_at
+  on auth.users
+  for each row
+  execute function public.sync_auth_user_to_admin_users();
+
+-- Backfill existing Supabase Auth users safely
 insert into public.patient_logins (
   user_id, email, full_name, phone, status, login_count, first_seen_at, last_login_at
 )
 select
   u.id,
-  u.email,
-  coalesce(nullif(trim(u.raw_user_meta_data ->> 'full_name'), ''), split_part(u.email, '@', 1)),
+  lower(trim(u.email)),
+  coalesce(nullif(trim(u.raw_user_meta_data ->> 'full_name'), ''), split_part(lower(trim(u.email)), '@', 1)),
   nullif(trim(u.raw_user_meta_data ->> 'phone'), ''),
   case when u.email_confirmed_at is not null then 'Signed In' else 'Pending Verification' end,
   1,
@@ -370,10 +460,16 @@ select
   coalesce(u.last_sign_in_at, u.created_at)
 from auth.users u
 where u.email is not null
-on conflict (email) do nothing;
+  and trim(u.email) <> ''
+  and not exists (
+    select 1
+    from public.patient_logins pl
+    where pl.user_id = u.id
+       or lower(pl.email) = lower(trim(u.email))
+  );
 
 -- ============================================================================
--- 8. UPDATED_AT TRIGGERS
+-- 9. UPDATED_AT TRIGGERS
 -- ============================================================================
 
 do $$
@@ -381,10 +477,9 @@ declare
   t text;
 begin
   foreach t in array array[
-    'home_content', 'clinic_contact', 'doctors', 'staff_members', 'services',
-    'medicine_tablets', 'syrup_bottles', 'injections', 'clinic_spaces',
-    'clinic_videos', 'blog_articles', 'appointments', 'medicine_orders',
-    'patient_reviews'
+    'admin_users', 'home_content', 'clinic_contact', 'doctors', 'staff_members',
+    'services', 'clinic_spaces', 'blog_articles', 'appointments',
+    'patient_reviews', 'contact_messages'
   ]
   loop
     execute format('drop trigger if exists set_updated_at_%I on public.%I;', t, t);
@@ -397,116 +492,329 @@ end;
 $$;
 
 -- ============================================================================
--- 9. ROW LEVEL SECURITY (RLS) POLICIES
+-- 10. AUTHORIZATION FUNCTIONS & ADMIN BOOTSTRAP HELPER
 -- ============================================================================
 
 create or replace function public.is_clinic_admin()
 returns boolean
 language sql
 stable
+security definer
+set search_path = public, auth, pg_temp
 as $$
-  select lower(coalesce(auth.jwt() ->> 'email', '')) = 'abdullahwev6@gmail.com';
+  select
+    auth.uid() is not null
+    and (
+      coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') in ('admin', 'super_admin')
+      or exists (
+        select 1
+        from public.admin_users a
+        join auth.users u on u.id = auth.uid()
+        where a.is_active = true
+          and u.email_confirmed_at is not null
+          and (
+            a.user_id = auth.uid()
+            or (a.user_id is null and lower(a.email) = lower(coalesce(u.email, '')))
+          )
+      )
+    );
 $$;
 
+create or replace function public.is_clinic_super_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public, auth, pg_temp
+as $$
+  select
+    auth.uid() is not null
+    and (
+      coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') = 'super_admin'
+      or exists (
+        select 1
+        from public.admin_users a
+        join auth.users u on u.id = auth.uid()
+        where a.is_active = true
+          and a.role = 'Super Admin'
+          and u.email_confirmed_at is not null
+          and (
+            a.user_id = auth.uid()
+            or (a.user_id is null and lower(a.email) = lower(coalesce(u.email, '')))
+          )
+      )
+    );
+$$;
+
+-- Service-role / SQL Editor only helper to register or promote an admin without hardcoding emails
+create or replace function public.grant_clinic_admin(
+  p_email text,
+  p_full_name text default null,
+  p_role text default 'Super Admin'
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public, auth, pg_temp
+as $$
+declare
+  v_email text;
+  v_user_id uuid;
+  v_name text;
+  v_admin_id uuid;
+begin
+  v_email := lower(trim(coalesce(p_email, '')));
+  if v_email = '' or position('@' in v_email) <= 1 then
+    raise exception 'A valid email address is required.';
+  end if;
+
+  if p_role not in ('Super Admin', 'Clinic Admin', 'Staff') then
+    raise exception 'Invalid role: %. Must be Super Admin, Clinic Admin, or Staff.', p_role;
+  end if;
+
+  select u.id
+  into v_user_id
+  from auth.users u
+  where lower(u.email) = v_email
+  limit 1;
+
+  v_name := coalesce(nullif(trim(p_full_name), ''), split_part(v_email, '@', 1));
+  if char_length(v_name) < 2 then
+    v_name := 'Clinic Admin';
+  end if;
+
+  insert into public.admin_users (user_id, email, full_name, role, is_active)
+  values (v_user_id, v_email, v_name, p_role, true)
+  on conflict (email) do update set
+    user_id = coalesce(excluded.user_id, public.admin_users.user_id),
+    full_name = coalesce(nullif(trim(p_full_name), ''), public.admin_users.full_name),
+    role = excluded.role,
+    is_active = true
+  returning id into v_admin_id;
+
+  return v_admin_id;
+end;
+$$;
+
+-- ============================================================================
+-- 11. ROW LEVEL SECURITY (RLS) & TABLE PERMISSIONS
+-- ============================================================================
+
+alter table public.admin_users enable row level security;
 alter table public.home_content enable row level security;
 alter table public.clinic_contact enable row level security;
 alter table public.doctors enable row level security;
 alter table public.staff_members enable row level security;
 alter table public.services enable row level security;
-alter table public.medicine_tablets enable row level security;
-alter table public.syrup_bottles enable row level security;
-alter table public.injections enable row level security;
 alter table public.clinic_spaces enable row level security;
-alter table public.clinic_videos enable row level security;
 alter table public.blog_articles enable row level security;
 alter table public.appointments enable row level security;
-alter table public.medicine_orders enable row level security;
 alter table public.patient_reviews enable row level security;
+alter table public.contact_messages enable row level security;
 alter table public.patient_logins enable row level security;
 
--- Public catalog & CMS reads
+-- Admin directory: admins can view own row; only Super Admin can list/add/edit/delete admins
+drop policy if exists "Admin manage admin_users" on public.admin_users;
+drop policy if exists "Admin read admin_users" on public.admin_users;
+create policy "Admin read admin_users" on public.admin_users
+  for select using (auth.uid() = user_id or public.is_clinic_super_admin());
+
+drop policy if exists "Super admin insert admin_users" on public.admin_users;
+create policy "Super admin insert admin_users" on public.admin_users
+  for insert with check (public.is_clinic_super_admin());
+
+drop policy if exists "Super admin update admin_users" on public.admin_users;
+create policy "Super admin update admin_users" on public.admin_users
+  for update using (public.is_clinic_super_admin()) with check (public.is_clinic_super_admin());
+
+drop policy if exists "Super admin delete admin_users" on public.admin_users;
+create policy "Super admin delete admin_users" on public.admin_users
+  for delete using (public.is_clinic_super_admin());
+
+-- Public catalog & CMS reads (hidden items visible only to admins)
 drop policy if exists "Public read home_content" on public.home_content;
 create policy "Public read home_content" on public.home_content for select using (true);
+
 drop policy if exists "Public read clinic_contact" on public.clinic_contact;
 create policy "Public read clinic_contact" on public.clinic_contact for select using (true);
+
 drop policy if exists "Public read doctors" on public.doctors;
 create policy "Public read doctors" on public.doctors for select using (true);
+
 drop policy if exists "Public read staff_members" on public.staff_members;
 create policy "Public read staff_members" on public.staff_members for select using (true);
+
 drop policy if exists "Public read services" on public.services;
 create policy "Public read services" on public.services for select using (not hidden or public.is_clinic_admin());
-drop policy if exists "Public read medicine_tablets" on public.medicine_tablets;
-create policy "Public read medicine_tablets" on public.medicine_tablets for select using (not hidden or public.is_clinic_admin());
-drop policy if exists "Public read syrup_bottles" on public.syrup_bottles;
-create policy "Public read syrup_bottles" on public.syrup_bottles for select using (not hidden or public.is_clinic_admin());
-drop policy if exists "Public read injections" on public.injections;
-create policy "Public read injections" on public.injections for select using (not hidden or public.is_clinic_admin());
+
 drop policy if exists "Public read clinic_spaces" on public.clinic_spaces;
 create policy "Public read clinic_spaces" on public.clinic_spaces for select using (not hidden or public.is_clinic_admin());
-drop policy if exists "Public read clinic_videos" on public.clinic_videos;
-create policy "Public read clinic_videos" on public.clinic_videos for select using (not hidden or public.is_clinic_admin());
+
 drop policy if exists "Public read blog_articles" on public.blog_articles;
 create policy "Public read blog_articles" on public.blog_articles for select using (not hidden or public.is_clinic_admin());
-drop policy if exists "Public read patient_reviews" on public.patient_reviews;
-create policy "Public read patient_reviews" on public.patient_reviews for select using (not hidden or public.is_clinic_admin());
 
--- Admin CMS management
+drop policy if exists "Public read patient_reviews" on public.patient_reviews;
+create policy "Public read patient_reviews" on public.patient_reviews
+  for select using ((not hidden and permission_granted) or auth.uid() = user_id or public.is_clinic_admin());
+
+-- Admin-only CMS writes
 drop policy if exists "Admin write home_content" on public.home_content;
 create policy "Admin write home_content" on public.home_content for all using (public.is_clinic_admin()) with check (public.is_clinic_admin());
+
 drop policy if exists "Admin write clinic_contact" on public.clinic_contact;
 create policy "Admin write clinic_contact" on public.clinic_contact for all using (public.is_clinic_admin()) with check (public.is_clinic_admin());
+
 drop policy if exists "Admin write doctors" on public.doctors;
 create policy "Admin write doctors" on public.doctors for all using (public.is_clinic_admin()) with check (public.is_clinic_admin());
+
 drop policy if exists "Admin write staff_members" on public.staff_members;
 create policy "Admin write staff_members" on public.staff_members for all using (public.is_clinic_admin()) with check (public.is_clinic_admin());
+
 drop policy if exists "Admin write services" on public.services;
 create policy "Admin write services" on public.services for all using (public.is_clinic_admin()) with check (public.is_clinic_admin());
-drop policy if exists "Admin write medicine_tablets" on public.medicine_tablets;
-create policy "Admin write medicine_tablets" on public.medicine_tablets for all using (public.is_clinic_admin()) with check (public.is_clinic_admin());
-drop policy if exists "Admin write syrup_bottles" on public.syrup_bottles;
-create policy "Admin write syrup_bottles" on public.syrup_bottles for all using (public.is_clinic_admin()) with check (public.is_clinic_admin());
-drop policy if exists "Admin write injections" on public.injections;
-create policy "Admin write injections" on public.injections for all using (public.is_clinic_admin()) with check (public.is_clinic_admin());
+
 drop policy if exists "Admin write clinic_spaces" on public.clinic_spaces;
 create policy "Admin write clinic_spaces" on public.clinic_spaces for all using (public.is_clinic_admin()) with check (public.is_clinic_admin());
-drop policy if exists "Admin write clinic_videos" on public.clinic_videos;
-create policy "Admin write clinic_videos" on public.clinic_videos for all using (public.is_clinic_admin()) with check (public.is_clinic_admin());
+
 drop policy if exists "Admin write blog_articles" on public.blog_articles;
 create policy "Admin write blog_articles" on public.blog_articles for all using (public.is_clinic_admin()) with check (public.is_clinic_admin());
 
--- Website submissions (appointments, orders, reviews) & private read/admin manage
+-- Appointments (ownership-safe insert, own/admin select, own/admin delete, admin update)
 drop policy if exists "Public submit appointments" on public.appointments;
-create policy "Public submit appointments" on public.appointments for insert with check (true);
+create policy "Public submit appointments" on public.appointments
+  for insert
+  with check (
+    public.is_clinic_admin()
+    or (
+      (
+        (auth.uid() is null and user_id is null)
+        or (auth.uid() is not null and (user_id is null or user_id = auth.uid()))
+      )
+      and status = 'Pending'
+    )
+  );
+
 drop policy if exists "View own or admin appointments" on public.appointments;
-create policy "View own or admin appointments" on public.appointments for select using (auth.uid() = user_id or public.is_clinic_admin());
+create policy "View own or admin appointments" on public.appointments
+  for select using ((user_id is not null and auth.uid() = user_id) or public.is_clinic_admin());
+
 drop policy if exists "Admin manage appointments" on public.appointments;
-create policy "Admin manage appointments" on public.appointments for update using (public.is_clinic_admin());
+create policy "Admin manage appointments" on public.appointments
+  for update using (public.is_clinic_admin()) with check (public.is_clinic_admin());
+
 drop policy if exists "Admin delete appointments" on public.appointments;
-create policy "Admin delete appointments" on public.appointments for delete using (public.is_clinic_admin());
+create policy "Admin delete appointments" on public.appointments
+  for delete using ((user_id is not null and auth.uid() = user_id) or public.is_clinic_admin());
 
-drop policy if exists "Public submit medicine_orders" on public.medicine_orders;
-create policy "Public submit medicine_orders" on public.medicine_orders for insert with check (true);
-drop policy if exists "View own or admin medicine_orders" on public.medicine_orders;
-create policy "View own or admin medicine_orders" on public.medicine_orders for select using (auth.uid() = user_id or public.is_clinic_admin());
-drop policy if exists "Admin manage medicine_orders" on public.medicine_orders;
-create policy "Admin manage medicine_orders" on public.medicine_orders for update using (public.is_clinic_admin());
-drop policy if exists "Admin delete medicine_orders" on public.medicine_orders;
-create policy "Admin delete medicine_orders" on public.medicine_orders for delete using (public.is_clinic_admin());
-
+-- Patient reviews (ownership-safe & unhidden insert, admin moderation)
 drop policy if exists "Public submit patient_reviews" on public.patient_reviews;
-create policy "Public submit patient_reviews" on public.patient_reviews for insert with check (true);
-drop policy if exists "Admin manage patient_reviews" on public.patient_reviews;
-create policy "Admin manage patient_reviews" on public.patient_reviews for update using (public.is_clinic_admin());
-drop policy if exists "Admin delete patient_reviews" on public.patient_reviews;
-create policy "Admin delete patient_reviews" on public.patient_reviews for delete using (public.is_clinic_admin());
+create policy "Public submit patient_reviews" on public.patient_reviews
+  for insert
+  with check (
+    public.is_clinic_admin()
+    or (
+      (
+        (auth.uid() is null and user_id is null)
+        or (auth.uid() is not null and (user_id is null or user_id = auth.uid()))
+      )
+      and hidden = false
+    )
+  );
 
+drop policy if exists "Admin manage patient_reviews" on public.patient_reviews;
+create policy "Admin manage patient_reviews" on public.patient_reviews
+  for update using (public.is_clinic_admin()) with check (public.is_clinic_admin());
+
+drop policy if exists "Admin delete patient_reviews" on public.patient_reviews;
+create policy "Admin delete patient_reviews" on public.patient_reviews
+  for delete using (public.is_clinic_admin());
+
+-- Patient logins directory (managed exclusively by auth.users trigger; own/admin read, admin delete)
 drop policy if exists "Own or admin read patient_logins" on public.patient_logins;
-create policy "Own or admin read patient_logins" on public.patient_logins for select using (auth.uid() = user_id or public.is_clinic_admin());
+create policy "Own or admin read patient_logins" on public.patient_logins
+  for select using ((user_id is not null and auth.uid() = user_id) or public.is_clinic_admin());
+
 drop policy if exists "Admin delete patient_logins" on public.patient_logins;
-create policy "Admin delete patient_logins" on public.patient_logins for delete using (public.is_clinic_admin());
+create policy "Admin delete patient_logins" on public.patient_logins
+  for delete using (public.is_clinic_admin());
+
+-- Contact messages (ownership-safe & New-only insert, admin-only read/update/delete)
+drop policy if exists "Public submit contact_messages" on public.contact_messages;
+create policy "Public submit contact_messages" on public.contact_messages
+  for insert
+  with check (
+    public.is_clinic_admin()
+    or (
+      (
+        (auth.uid() is null and user_id is null)
+        or (auth.uid() is not null and (user_id is null or user_id = auth.uid()))
+      )
+      and status = 'New'
+      and admin_notes is null
+    )
+  );
+
+drop policy if exists "Admin read contact_messages" on public.contact_messages;
+create policy "Admin read contact_messages" on public.contact_messages
+  for select using (public.is_clinic_admin());
+
+drop policy if exists "Admin update contact_messages" on public.contact_messages;
+create policy "Admin update contact_messages" on public.contact_messages
+  for update using (public.is_clinic_admin()) with check (public.is_clinic_admin());
+
+drop policy if exists "Admin delete contact_messages" on public.contact_messages;
+create policy "Admin delete contact_messages" on public.contact_messages
+  for delete using (public.is_clinic_admin());
+
+-- Explicit least-privilege role grants
+grant usage on schema public to anon, authenticated, service_role;
+
+revoke all on all tables in schema public from anon, authenticated;
+grant all on all tables in schema public to service_role;
+grant all on all sequences in schema public to service_role;
+
+-- Public catalog & CMS tables (anon read, authenticated CRUD gated by RLS)
+grant select on
+  public.home_content,
+  public.clinic_contact,
+  public.doctors,
+  public.staff_members,
+  public.services,
+  public.clinic_spaces,
+  public.blog_articles
+to anon, authenticated;
+
+grant insert, update, delete on
+  public.home_content,
+  public.clinic_contact,
+  public.doctors,
+  public.staff_members,
+  public.services,
+  public.clinic_spaces,
+  public.blog_articles
+to authenticated;
+
+-- Admin directory: authenticated only (never exposed to anon)
+grant select, insert, update, delete on public.admin_users to authenticated;
+
+-- Submissions & directories (RLS controls row access cleanly without 403 noise)
+grant select, insert on public.appointments, public.patient_reviews to anon, authenticated;
+grant update, delete on public.appointments, public.patient_reviews to authenticated;
+
+grant insert on public.contact_messages to anon, authenticated;
+grant select, update, delete on public.contact_messages to authenticated;
+
+grant select on public.patient_logins to anon, authenticated;
+grant delete on public.patient_logins to authenticated;
+
+-- Function execution permissions
+revoke all on function public.grant_clinic_admin(text, text, text) from public, anon, authenticated;
+grant execute on function public.grant_clinic_admin(text, text, text) to service_role;
+grant execute on function public.is_clinic_admin() to anon, authenticated, service_role;
+grant execute on function public.is_clinic_super_admin() to anon, authenticated, service_role;
 
 -- ============================================================================
--- 10. FULL WEBSITE DATA SEED (SHOWS IMMEDIATELY IN SUPABASE TABLE EDITOR)
+-- 12. ACTIVE WEBSITE DATA SEED (IDEMPOTENT)
 -- ============================================================================
 
 insert into public.home_content (
@@ -564,7 +872,7 @@ insert into public.doctors (
   array['English','Urdu','Punjabi'],
   'Dr. Saleem Tabani founded his clinic with a simple conviction: good medicine begins with unhurried listening. Over fourteen years in tertiary hospitals and outpatient care, he has helped thousands of families prevent heart disease, manage chronic conditions calmly, and understand every step of their treatment.',
   'Patients deserve plain answers, warm rooms, and a care plan built around their real life — never rushed ten-minute checklists.',
-  '/assets/aistudio/Distinguished_Man_in_Navy_Waistcoat_031aea52.png',
+  '/assets/aistudio/Confident_Doctor_Portrait_Cutout_51da681c.png',
   'Mon – Sat · 09:30 AM – 05:00 PM',
   'PKR 3,000',
   'ST',
@@ -650,39 +958,6 @@ insert into public.services (
 ('online-consultation','06','Online Consultation','Private HD video consultations with our doctors from the comfort of home, with digital prescriptions.','Skip the commute for follow-ups, lab report discussions, mild illnesses, and second opinions. Connect smoothly by video and receive a signed digital prescription directly after your session.','Digital','20 mins','PKR 1,800',array['Private encrypted video appointment','Digital lab report & scan review','Instant signed e-prescription PDF','48-hour follow-up message support'],'dr-sara-khan',null)
 on conflict (id) do nothing;
 
-insert into public.medicine_tablets (
-  id, name, category, form, strength, pack_size, price, usage, prescription, image
-) values
-('med-paracetamol','Paracetamol Relief','Pain & Fever','Tablet','500 mg','Strip of 10 tablets','PKR 45','Gentle relief for mild fever, headaches, body aches, and seasonal discomfort.','OTC','/src/assets/images/tablet_card_pain_fever_1798030604784.jpg'),
-('med-cardio-bp','Amlodipine Cardio','Heart & BP','Tablet','5 mg','Pack of 30 tablets','PKR 320','Supports steady blood pressure control as prescribed during cardiology follow-ups.','Prescription','/src/assets/images/tablet_card_heart_stomach_1798030666493.jpg'),
-('med-allergy-cetirizine','Cetirizine Care','Allergy','Tablet','10 mg','Strip of 10 tablets','PKR 95','Daily relief for sneezing, watery eyes, dust sensitivity, and skin itching.','OTC','/src/assets/images/tablet_card_allergy_1798030667185.jpg'),
-('med-vitamin-d3','Vitamin D3 + Zinc','Vitamins','Softgel','2000 IU','Bottle of 30 softgels','PKR 680','Supports bone strength, energy levels, and everyday immune resilience.','OTC','/src/assets/images/tablet_card_capsules_vitamins_1798030605983.jpg'),
-('med-omeprazole','Omeprazole Gastro','Stomach','Capsule','20 mg','Pack of 14 capsules','PKR 240','Reduces excess stomach acid, heartburn, and indigestion when guided by your doctor.','Prescription','/src/assets/images/tablet_card_omeprazole_1798030724945.jpg'),
-('med-bcomplex','Multivitamin B-Complex','Vitamins','Capsule','Daily Formula','Pack of 30 capsules','PKR 520','Balanced B-vitamins and minerals helping ease fatigue and support nerve health.','OTC','/src/assets/images/tablet_card_bcomplex_1798030723027.jpg')
-on conflict (id) do nothing;
-
-insert into public.syrup_bottles (
-  id, name, purpose, volume, age_group, flavor, price, dosage_note, bottle_tone, prescription, image
-) values
-('syrup-cough','Herbal Cough & Throat Syrup','Dry & Productive Cough','120 ml','Adults & Ages 6+','Honey Mint','PKR 340','Soothing botanical syrup for throat irritation and seasonal chest congestion.','pine','OTC','/src/assets/images/syrup_card_amber_pine_1798030606179.jpg'),
-('syrup-pediatric-fever','Pediatric Fever & Pain Syrup','Child Fever Relief','60 ml','Infants & Children','Mild Berry','PKR 165','Easy-to-measure liquid paracetamol suspension calibrated for young children.','sage','OTC','/src/assets/images/syrup_card_sage_pediatric_1798030606616.jpg'),
-('syrup-antacid','Soothing Antacid Liquid','Acidity & Heartburn','150 ml','Adults','Cooling Mint','PKR 260','Fast-acting liquid suspension coating the stomach against acidity after meals.','deep','OTC','/src/assets/images/syrup_card_antacid_mint_1798030666980.jpg'),
-('syrup-multivitamin','Daily Multivitamin Syrup','Growth & Immunity','120 ml','Children & Teens','Orange Citrus','PKR 420','Essential vitamins A, C, D, and zinc supporting healthy appetite and vitality.','mint','OTC','/src/assets/images/syrup_card_multivitamin_1798030723711.jpg'),
-('syrup-allergy','Allergy Relief Oral Syrup','Sneezing & Cold Allergy','60 ml','Ages 2+ & Adults','Gentle Pear','PKR 190','Non-drowsy liquid relief for seasonal runny nose and itchy eyes.','sage','Prescription','/src/assets/images/syrup_card_allergy_clean_1798030781305.jpg'),
-('syrup-iron-tonic','Iron & Folate Blood Tonic','Energy & Hemoglobin','120 ml','Adults','Warm Spice','PKR 395','Gentle liquid iron supplement formulated to reduce fatigue and support iron stores.','pine','Prescription','/src/assets/images/syrup_card_iron_tonic_1798030666957.jpg')
-on conflict (id) do nothing;
-
-insert into public.injections (
-  id, name, category, route, pack_size, storage, price, usage, prescription, image
-) values
-('inj-vitamin-b12','Vitamin B12 Complex Injection','Vitamin & Energy','IM Vial · 1000 mcg/mL','10 mL Single-Dose Vial','Store below 25°C','PKR 280','Supports nerve health, red blood cell production, and recovery from chronic B12 deficiency.','Clinic Administered','/src/assets/images/injection_card_vitamin_b12_1798030725182.jpg'),
-('inj-sterile-pain','Sterile Pain & Fever Vial','Pain & Fever','IM / IV Vial · 10 mL','Pack of 2 × 10 mL Vials','Refrigerated 2–8°C','PKR 350','Rapid-acting clinical injectable prescribed for acute pain, migraine, or high fever episodes.','Prescription','/src/assets/images/injection_card_pain_relief_1798030781233.jpg'),
-('inj-saline-iv','Normal Saline 0.9% IV Infusion','IV Infusion','IV Drip · 1000 mL','1 Bottle + Sterile Vial','Room temperature','PKR 240','Isotonic sterile sodium chloride infusion for hydration support and IV medication dilution.','Clinic Administered','/src/assets/images/injection_card_iv_saline_1798030667463.jpg'),
-('inj-ampoules','Sterile Glass Ampoule Pack','Emergency','IM / IV Ampoule · 10 mL','Tray of 3 Glass Ampoules','Protect from light','PKR 410','Sealed single-use glass ampoules prepared for supervised emergency and outpatient clinic care.','Prescription','/src/assets/images/injection_card_ampoules_1798030667501.jpg'),
-('inj-antibiotic','Sterile Antibiotic Powder Vial','Antibiotic','IM / IV Powder · 1 g','1 g Vial + 10 mL Water','Store dry below 25°C','PKR 520','Broad-spectrum sterile injectable powder reconstituted fresh with sterile water before use.','Prescription','/src/assets/images/injection_card_ceftriaxone_1798030724324.jpg'),
-('inj-vaccine','Immunization & Vaccine Vial','Vaccine','IM Vaccine · 10 mL','Single-Dose Vial + Syringe','Cold chain 2–8°C','PKR 1,450','Cold-chain verified preventive vaccination administered calmly by our trained nursing team.','Clinic Administered','/src/assets/images/injection_card_vial_set_1798030606057.jpg')
-on conflict (id) do nothing;
-
 insert into public.clinic_spaces (
   id, title, zone, description, image, highlights
 ) values
@@ -690,15 +965,6 @@ insert into public.clinic_spaces (
 ('reception','Reception Desk','Ground Floor Arrival','Warm oak architecture and calm front-desk coordinators make check-in effortless, with paperless digital registration and transparent waiting times.','/src/assets/images/clinic_reception_lobby_1798022757882.jpg',array['Fast digital check-in','Bilingual care coordinators','Transparent fee guidance']),
 ('waiting-room','Calm Waiting Lounge','Patient Comfort','Natural daylight, soft sage armchairs, gentle acoustics, and filtered herbal tea replace the harsh fluorescent feel of conventional hospital corridors.','/src/assets/images/clinic_reception_lobby_1798022757882.jpg',array['Natural sunlit seating','Quiet family zone','Free Wi-Fi & refreshments']),
 ('equipment','Diagnostic & Cardiology Suite','Medical Equipment','Hospital-grade digital ECG, Doppler ultrasound, calibrated vitals monitors, and sterile single-use tools deliver fast, dependable results in one serene room.','/src/assets/images/clinic_medical_equipment_1798022758110.jpg',array['Digital 12-lead ECG system','Color Doppler ultrasound','Hospital-grade sterilization'])
-on conflict (id) do nothing;
-
-insert into public.clinic_videos (
-  id, title, category, speaker, speaker_role, duration, duration_sec, description, thumbnail, source_type, slides
-) values
-('vid-clinic-tour','Inside Dr. Saleem Tabani Clinic — Complete Tour','Clinic Tour','Dr. Saleem Tabani','Chief Physician & Lead Cardiologist','01:20',80,'Step inside our sunlit reception lounge, private consultation suites, cardiology ECG room, and adjacent clinic pharmacy in Gulberg III, Lahore.','/src/assets/images/clinic_reception_lobby_1798022757882.jpg','reel','[{"image":"/assets/aistudio/Cream_Two-Storey_House_with_Rooftop_Plants_47cf6c7f.png","chapter":"Welcome & Entrance","caption":"Accessible, calm arrival framed by natural light and dedicated patient parking."},{"image":"/src/assets/images/clinic_reception_lobby_1798022757882.jpg","chapter":"Reception & Lounge","caption":"Soft seating, paperless digital check-in, and unhurried bilingual care coordinators."},{"image":"/src/assets/images/clinic_medical_equipment_1798022758110.jpg","chapter":"Diagnostics & ECG Suite","caption":"Hospital-grade 12-lead digital ECG, Doppler ultrasound, and same-day blood lab."},{"image":"/src/assets/images/video_thumb_pharmacy_guide_1798095406766.jpg","chapter":"Adjacent Clinic Pharmacy","caption":"Verified tablets, sealed syrup bottles, and cold-chain injections steps from your room."}]'::jsonb),
-('vid-heart-guide','Heart Checkup & ECG — What Happens During Your Visit','Heart Care','Dr. Saleem Tabani','Lead Cardiologist','01:00',60,'A reassuring walkthrough explaining blood pressure tracking, painless digital ECG readings, and simple daily habits that protect your heart.','/src/assets/images/video_thumb_heart_talk_1798095405839.jpg','reel','[{"image":"/src/assets/images/video_thumb_heart_talk_1798095405839.jpg","chapter":"Unhurried Consultation","caption":"We start by listening carefully to your family history, sleep, and daily symptoms."},{"image":"/src/assets/images/clinic_medical_equipment_1798022758110.jpg","chapter":"Digital 12-Lead ECG","caption":"A quick, completely painless five-minute test capturing clear heart rhythm tracings."},{"image":"/src/assets/images/hero_doctor_patient_1798022758605.jpg","chapter":"Clear Prevention Plan","caption":"You leave with plain-language advice, diet guidance, and a calm follow-up schedule."}]'::jsonb),
-('vid-pharmacy-guide','Safe Use of Tablets, Syrup Bottles & Clinic Injections','Medicine Tips','Fahad Riaz','Licensed Clinical Pharmacist','01:00',60,'Learn how to measure children’s syrup doses accurately, store tablets away from heat, and ensure injections stay properly cold-chain protected.','/src/assets/images/video_thumb_pharmacy_guide_1798095406766.jpg','reel','[{"image":"/src/assets/images/pharmacy_tablets_packs_1798030125195.jpg","chapter":"Tablets & Capsules","caption":"Always keep blister packs sealed in a cool, dry place and follow exact meal timing."},{"image":"/src/assets/images/pharmacy_syrup_bottles_1798030124890.jpg","chapter":"Measuring Syrup Bottles","caption":"Use the calibrated measuring cap or dropper instead of household kitchen spoons."},{"image":"/src/assets/images/pharmacy_injections_banner_1798030605793.jpg","chapter":"Cold-Chain Injections","caption":"Injections and vaccines are stored at 2–8°C and given only by qualified clinic staff."}]'::jsonb),
-('vid-child-care','Gentle Child Healthcare & Seasonal Immunity Tips','Child Care','Dr. Omar Siddiqui','Senior Consultant Pediatrician','01:00',60,'Practical reassurance for parents on keeping young children comfortable during seasonal fevers, tracking growth milestones, and timely vaccines.','/src/assets/images/service_consultation_care_1798022758899.jpg','reel','[{"image":"/src/assets/images/service_consultation_care_1798022758899.jpg","chapter":"Calm Child Visits","caption":"Friendly examination rooms help toddlers and newborns feel relaxed from minute one."},{"image":"/src/assets/images/syrup_card_sage_pediatric_1798030606616.jpg","chapter":"Accurate Pediatric Dosing","caption":"Fever syrups are always calibrated by body weight rather than age guesswork."},{"image":"/src/assets/images/clinic_reception_lobby_1798022757882.jpg","chapter":"Follow-Up Peace of Mind","caption":"Parents receive clear warning-sign checklists and direct WhatsApp clinic guidance."}]'::jsonb)
 on conflict (id) do nothing;
 
 insert into public.blog_articles (

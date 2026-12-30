@@ -27,6 +27,7 @@ const VALID_PAGES: PageId[] = [
   'clinic',
   'reviews',
   'blog',
+  'ai',
   'contact',
   'login',
   'admin',

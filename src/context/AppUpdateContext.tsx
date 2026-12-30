@@ -31,11 +31,37 @@ const AppUpdateContext = createContext<AppUpdateContextValue>({
   dismissUpdateModal: () => {},
 });
 
+const SEEN_UPDATES_STORAGE_KEY = 'tabanicare_seen_update_modals_v1';
+
 function readMetaAppVersion(): string | null {
   if (typeof document === 'undefined') return null;
   const meta = document.querySelector('meta[name="app-version"]');
   const value = meta?.getAttribute('content')?.trim();
   return value || null;
+}
+
+function getSeenUpdateKeys(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(SEEN_UPDATES_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function markUpdateKeySeen(key: string): void {
+  if (typeof window === 'undefined' || !key) return;
+  try {
+    const existing = getSeenUpdateKeys();
+    if (existing.includes(key)) return;
+    const updated = [...existing.slice(-19), key];
+    window.localStorage.setItem(SEEN_UPDATES_STORAGE_KEY, JSON.stringify(updated));
+  } catch {
+    // Ignore storage quota or private browsing errors
+  }
 }
 
 export function AppUpdateProvider({ children }: { children: ReactNode }) {
@@ -44,9 +70,10 @@ export function AppUpdateProvider({ children }: { children: ReactNode }) {
   const [isUpdating, setIsUpdating] = useState(false);
   const [currentVersion, setCurrentVersion] = useState<string | null>(null);
   const [latestVersion, setLatestVersion] = useState<string | null>(null);
-  const [dismissedKey, setDismissedKey] = useState<string | null>(null);
+  const [visibleModalKey, setVisibleModalKey] = useState<string | null>(null);
 
   const bootVersionRef = useRef<string | null>(null);
+  const shownThisLoadRef = useRef(false);
   const updateSWRef = useRef<((reloadPage?: boolean) => Promise<void>) | null>(null);
   const swRegRef = useRef<ServiceWorkerRegistration | null>(null);
   const checkingRef = useRef(false);
@@ -162,9 +189,38 @@ export function AppUpdateProvider({ children }: { children: ReactNode }) {
     };
   }, [checkForUpdates]);
 
+  const hasUpdate = swNeedRefresh || serverHasUpdate;
+  const activeUpdateKey = latestVersion
+    ? `ver:${latestVersion}`
+    : swNeedRefresh
+    ? `sw:${currentVersion ?? 'default'}`
+    : null;
+
+  useEffect(() => {
+    if (!hasUpdate || !activeUpdateKey) return;
+
+    const seenKeys = getSeenUpdateKeys();
+    if (seenKeys.includes(activeUpdateKey)) {
+      return;
+    }
+
+    if (shownThisLoadRef.current) {
+      markUpdateKeySeen(activeUpdateKey);
+      return;
+    }
+
+    shownThisLoadRef.current = true;
+    markUpdateKeySeen(activeUpdateKey);
+    setVisibleModalKey(activeUpdateKey);
+  }, [hasUpdate, activeUpdateKey]);
+
   const applyUpdate = useCallback(async () => {
     if (isUpdating || typeof window === 'undefined') return;
     setIsUpdating(true);
+    if (activeUpdateKey) {
+      markUpdateKeySeen(activeUpdateKey);
+    }
+    setVisibleModalKey(null);
 
     try {
       await fetch('/api/app-prepare-update', {
@@ -193,18 +249,15 @@ export function AppUpdateProvider({ children }: { children: ReactNode }) {
     } finally {
       window.location.reload();
     }
-  }, [isUpdating, swNeedRefresh]);
+  }, [activeUpdateKey, isUpdating, swNeedRefresh]);
 
-  const hasUpdate = swNeedRefresh || serverHasUpdate;
-  const activeUpdateKey = latestVersion ?? (swNeedRefresh ? 'sw-waiting' : null);
-  const showUpdateModal = Boolean(
-    hasUpdate && activeUpdateKey && dismissedKey !== activeUpdateKey
-  );
+  const showUpdateModal = Boolean(visibleModalKey);
 
   const dismissUpdateModal = useCallback(() => {
     if (activeUpdateKey) {
-      setDismissedKey(activeUpdateKey);
+      markUpdateKeySeen(activeUpdateKey);
     }
+    setVisibleModalKey(null);
   }, [activeUpdateKey]);
 
   return (
